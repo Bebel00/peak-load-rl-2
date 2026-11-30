@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/
+# outputs of training runs (regenerate with `peakrl reproduce`)
+runs/
+# raw test trajectories (regenerate with `peakrl evaluate`)
+trajectory_*.npz

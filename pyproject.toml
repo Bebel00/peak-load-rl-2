@@ -1,0 +1,44 @@
+[project]
+name = "peakrl"
+version = "1.0.0"
+description = "Code related to 'Deep Reinforcement Learning for Peak Load Reduction in Aggregated Residential Houses' (Taboga, Bellahsen, Dagdougui, 2020)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "gymnasium>=0.29",
+    "torch>=2.2",
+    "matplotlib>=3.8",
+]
+
+[project.scripts]
+peakrl = "peakrl.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+# Only needed to rebuild reference/ from the original 2019 archive (scripts/convert_original.py).
+convert = ["h5py>=3.10"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/peakrl"]
+
+# CPU-only PyTorch: the networks are tiny (32x32 MLPs, one small LSTM), a GPU would not help.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 150
