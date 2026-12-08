@@ -136,7 +136,7 @@ class TCLClusterEnv(gym.Env):
         self._k_air = dt / air_capacity
         self._k_wall = dt / wall_capacity
 
-        obs_dim = n_houses + 3 + (forecaster is not None)
+        obs_dim = n_houses + 3 + 2 * (forecaster is not None)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (n_houses,), np.float32)
 
@@ -148,6 +148,7 @@ class TCLClusterEnv(gym.Env):
         self.power_memory = self.initial_power.copy()
         obs = np.concatenate([self.room / TEMPERATURE_SCALE, [-1.2 / TEMPERATURE_SCALE, 0, 0]])
         if self.forecaster is not None:
+            obs = np.append(obs, 0)
             obs = np.append(obs, 0)
         return obs.astype(np.float32), {}
 
@@ -168,7 +169,8 @@ class TCLClusterEnv(gym.Env):
         )
         if self.forecaster is not None:
             forecast = self.forecaster(self.weather["features"][self.t], self.power_memory)
-            obs = np.append(obs, (self.peak_threshold - forecast.max()) / self.max_power)
+            forecast_peak_time = np.argmax(forecast)
+            obs = np.append(obs, [(self.peak_threshold - forecast.max()) / self.max_power, forecast_peak_time])
 
         info = {
             "timestamp": self.weather["timestamp"][self.t],
