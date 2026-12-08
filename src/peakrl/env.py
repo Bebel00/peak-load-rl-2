@@ -138,7 +138,7 @@ class TCLClusterEnv(gym.Env):
         self._k_air = dt / air_capacity
         self._k_wall = dt / wall_capacity
 
-        obs_dim = n_houses + 3 + 2 * (forecaster is not None)
+        obs_dim = n_houses + 3 + (2 + (HORIZON - 2) * (self.whole_forecast is True)) * (forecaster is not None)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (n_houses,), np.float32)
 
