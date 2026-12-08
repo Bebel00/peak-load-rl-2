@@ -26,7 +26,7 @@ from .forecaster import POWER_MEMORY, Forecaster, train_forecaster
 from .trpo import train_trpo
 
 CLUSTERS = (1, 2, 4, 6)
-SCENARIOS = (1, 2, 3)
+SCENARIOS = (1, 2, 3, 4)
 
 
 def agent_path(run: Path, n: int, scenario: int) -> Path:
@@ -55,6 +55,8 @@ def make_env(run: Path, n: int, scenario: int, split: str) -> TCLClusterEnv:
     kwargs = {"power_penalty": 1.0, "peak_threshold": peak_threshold(profile)}
     if scenario == 3:
         kwargs.update(forecaster=Forecaster.load(run / "forecasters" / f"{n}h.npz"), initial_power=profile[:POWER_MEMORY])
+    if scenario == 4:
+        kwargs.update(whole_forecast=True)
     return TCLClusterEnv(n, split, **kwargs)
 
 
@@ -72,6 +74,7 @@ def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: in
         profile = pd.DataFrame({"timestamp": trajectory["timestamp"], "power": trajectory["total_power"].round().astype(int)})
         (run / "profiles").mkdir(exist_ok=True)
         profile.to_csv(run / "profiles" / f"{n}h.csv.gz", index=False)
+
     return f"trained {path}"
 
 
@@ -89,6 +92,12 @@ def evaluate(run: Path, n: int, seed: int = 0, steps: int = TEST_STEPS) -> str:
     (run / "results").mkdir(exist_ok=True)
     for scenario in SCENARIOS:
         env = make_env(run, n, scenario, "test")
-        trajectory = rollout(env, load_policy(agent_path(run, n, scenario), seed), steps, seed)
+        policy = None
+        try:
+            policy = load_policy(agent_path(run, n, scenario), seed)
+        except FileNotFoundError:
+            print(f"Stopping evaluation at scenario {scenario} because its agent file was not found.")
+            break
+        trajectory = rollout(env, policy, steps, seed)
         np.savez_compressed(run / "results" / f"trajectory_{n}h_s{scenario}.npz", **trajectory)
     return f"evaluated {n} house(s)"

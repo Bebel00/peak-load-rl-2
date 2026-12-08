@@ -14,7 +14,7 @@ import pandas as pd
 from .experiment import SCENARIOS, load_profile, peak_threshold
 
 PAPER_TABLES = Path(__file__).resolve().parents[2] / "reference" / "paper_tables.csv"
-SCENARIO_NAMES = {1: "Scenario 1 (temperature only)", 2: "Scenario 2 (power penalty)", 3: "Scenario 3 (power penalty + peak forecast)"}
+SCENARIO_NAMES = {1: "Scenario 1 (temperature only)", 2: "Scenario 2 (power penalty)", 3: "Scenario 3 (power penalty + peak forecast)", 4:"Scenario 4 (power penalty + entire forecast)"}
 HOUSE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 OUTDOOR_COLOR, GRID_COLOR, TEXT_COLOR = "#8a8a8a", "#e6e6e6", "#666666"
 
@@ -40,7 +40,11 @@ def collect(run: Path) -> pd.DataFrame:
         n = int(path.stem.split("_")[1][:-1])
         threshold = peak_threshold(load_profile(run, n))
         for scenario in SCENARIOS:
-            trajectory = np.load(run / "results" / f"trajectory_{n}h_s{scenario}.npz")
+            try:
+                trajectory = np.load(run / "results" / f"trajectory_{n}h_s{scenario}.npz")
+            except FileNotFoundError:
+                print(f"Stopping at scenario {scenario} because its trajectory file was not found.")
+                break
             rows.append({"houses": n, "scenario": scenario, "peak_threshold_w": threshold, **metrics(trajectory, threshold)})
     paper = pd.read_csv(PAPER_TABLES, comment="#")
     paper["energy_kwh"] /= 10  # undo the factor 10 of the printed table
@@ -81,7 +85,11 @@ def figure3(run: Path, n: int = 4, hours: int = 50):
     """Temperatures in the n-house cluster during the first two days of the test, one panel per scenario."""
     fig, axes = plt.subplots(len(SCENARIOS), 1, figsize=(9, 8.5), sharex=True, sharey=True, layout="constrained")
     for ax, scenario in zip(axes, SCENARIOS):
-        trajectory = np.load(run / "results" / f"trajectory_{n}h_s{scenario}.npz")
+        try:
+            trajectory = np.load(run / "results" / f"trajectory_{n}h_s{scenario}.npz")
+        except FileNotFoundError as e:
+            print(f"Stopping evaluation at scenario {scenario} because it was not found.")
+            break
         steps = slice(0, hours * 4)
         time = np.arange(hours * 4) / 4
         ax.axhspan(20.5, 21.5, color="#f0f0f0", lw=0, label="Comfort band" if scenario == 1 else None)

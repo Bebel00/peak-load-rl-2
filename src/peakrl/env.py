@@ -19,7 +19,7 @@ import gymnasium as gym
 import numpy as np
 import pandas as pd
 
-from .forecaster import POWER_MEMORY
+from .forecaster import POWER_MEMORY, HORIZON
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
@@ -99,6 +99,7 @@ class TCLClusterEnv(gym.Env):
         initial_power=None,
         params: HouseParams = HouseParams(),
         noise_std: float = 250.0,
+        whole_forecast: bool = False
     ):
         """
         power_penalty:  weight of the power term of the reward (0: scenario 1, 1: scenarios 2 and 3).
@@ -110,6 +111,7 @@ class TCLClusterEnv(gym.Env):
         self.n, self.p, self.split = n_houses, params, split
         self.power_penalty, self.peak_threshold = power_penalty, peak_threshold
         self.forecaster, self.noise_std = forecaster, noise_std
+        self.whole_forecast = whole_forecast
         self.weather, habits = load_weather(split), load_habits()
         self.n_steps = len(self.weather["temperature"])
 
@@ -149,7 +151,10 @@ class TCLClusterEnv(gym.Env):
         obs = np.concatenate([self.room / TEMPERATURE_SCALE, [-1.2 / TEMPERATURE_SCALE, 0, 0]])
         if self.forecaster is not None:
             obs = np.append(obs, 0)
-            obs = np.append(obs, 0)
+            if (self.whole_forecast is True):
+                obs = np.concatenate([obs, [0] * HORIZON])
+            else:
+                obs = np.append(obs, 0)
         return obs.astype(np.float32), {}
 
     def step(self, action):
@@ -169,8 +174,11 @@ class TCLClusterEnv(gym.Env):
         )
         if self.forecaster is not None:
             forecast = self.forecaster(self.weather["features"][self.t], self.power_memory)
-            forecast_peak_time = np.argmax(forecast)
-            obs = np.append(obs, [(self.peak_threshold - forecast.max()) / self.max_power, forecast_peak_time])
+            if self.whole_forecast:
+                obs = np.concatenate([obs, forecast])
+            else:
+                forecast_peak_time = np.argmax(forecast)
+                obs = np.append(obs, [(self.peak_threshold - forecast.max()) / self.max_power, forecast_peak_time])
 
         info = {
             "timestamp": self.weather["timestamp"][self.t],

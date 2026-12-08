@@ -1,0 +1,4 @@
+houses,scenario,peak_threshold_w,mean_temp,std_temp,mean_power_kw,energy_kwh,peak_minutes,peak_energy_kwh,mean_temp_paper,std_temp_paper,mean_power_kw_paper,energy_kwh_paper,peak_minutes_paper,peak_energy_kwh_paper
+8,1,76806.0000,21.0449,1.1842,43.6898,255847.2177,14790,20588.7604,,,,,,
+8,2,76806.0000,20.7216,1.8089,43.2242,253120.8807,9345,12870.5675,,,,,,
+8,3,76806.0000,20.4904,2.6821,43.6986,255899.0182,6030,8261.7805,,,,,,
