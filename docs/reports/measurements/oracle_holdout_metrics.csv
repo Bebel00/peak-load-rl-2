@@ -1,0 +1,2 @@
+controller,seed,full_heat_cold_house_intervals,mean_temp,std_temp,mean_power_kw,energy_kwh,peak_minutes,peak_energy_kwh,comfort_pct,temp_rmse_c,outside_degree_hours_per_house,min_temp_c,max_temp_c,max_power_kw,p95_power_kw,excess_peak_energy_kwh
+oracle_wall_state,0,344,20.941254197115637,0.3023157597781853,46.02424748601185,26509.966551942824,0,0.0,96.26736111111111,0.30797059594511617,22.052085743200916,19.02532389302237,21.000000000000014,73.6712218893624,62.74693025360129,0.0

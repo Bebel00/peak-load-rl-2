@@ -1,8 +1,11 @@
 # Reward and training diagnosis
 
+[Documentation index](README.md) · [Full report with figures](reports/reward_diagnosis.md)
+
 The initial MSE sweep was stopped instead of extended to more houses and seeds. Complete
-agents and partial curves were preserved. Detailed measurements, plots and local runners
-are in `runs/reward_diagnosis/`; the main report is `diagnosis.md` there.
+agents and partial curves were preserved. Measurements and plots are in
+[runs/reward_diagnosis/](../runs/reward_diagnosis/); the diagnostic runners are in
+[scripts/reward_diagnosis/](../scripts/reward_diagnosis/).
 
 ## Retained temperature policy
 
@@ -182,11 +185,40 @@ validation is not isolated from all preprocessing. No 2016 data was used for fit
 
 A runtime reload interrupted unfinished weaker-feedback S3/S4 runs near 885k steps and
 the history prototype at 209k. Partial files are preserved in
-`interrupted_20261209_0118/`. Interrupted curves are not completed scenario results.
+`runs/reward_diagnosis/interrupted_20261209_0118/`. Interrupted curves are not completed scenario results.
 The weaker recipe was retired after its failed S2 benefit check.
 
 Training now saves an atomic checkpoint every TRPO batch: policy, critic, Adam state,
 random generators, simulator state and observation. Resuming checks settings and removes
 log rows beyond the last saved batch. Tests verify exact agreement with uninterrupted
 training and correct CSV recovery. The restarted prototype reproduced all 51 prior batches
-exactly for both seeds. All 47 tests pass. Commits remain local as requested.
+exactly for both seeds. All 47 tests pass. Reports, figures and summary measurements are
+versioned; full training checkpoints and raw trajectories remain local.
+
+## Reproducing the initial pilot
+
+This command reproduces the failed initial 1M-step MSE recipe. It is historical,
+not the retained thermal-history policy:
+
+```bash
+uv run python scripts/run_seeds.py --run runs/comfort_mse --seeds 0 1 --houses 4 --jobs 6
+```
+
+It trains scenarios 1–4, evaluates April–November 2016, and writes individual and aggregate
+metrics, comfort statistics, learning curves, plots and forecast errors under the run directory.
+Completed stages are reused; unfinished training resumes from per-batch checkpoints. Use a
+new directory when changing seeds, houses or training budget. Runs without `config.json`
+retain the legacy reward; older MSE configs retain their original settings.
+
+Scenario 3 observes the forecast peak margin and its normalized time within two hours.
+Corrected scenario 4 observes all eight predicted powers divided by maximum cluster power.
+Both fit the forecaster using the scenario-1 profile. Individual indoor temperatures remain
+separate in every scenario. Archived scenario-4 policies retain their old input layout and
+must not be interpreted as corrected scenario-4 results.
+
+To rebuild the full diagnosis from saved measurements without training:
+
+```bash
+uv run python scripts/reward_diagnosis/recovery_summary.py
+uv run python scripts/reward_diagnosis/final_report.py
+```

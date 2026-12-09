@@ -1,0 +1,195 @@
+{
+  "models": [
+    {
+      "path": "runs\\comfort_history\\seed0\\agents\\4h_s1.npz",
+      "seed": 0,
+      "scenario": 1,
+      "sha256": "2652bd9e911ce13d1d6583c3fdf1af0cdb46575c4d77633ae8d1a558640cc9d8",
+      "config_sha256": "428e86b0f732eb36cac318729c54a494f99aba2a67bf0a7f849855db223e2031"
+    },
+    {
+      "path": "runs\\comfort_history\\seed0\\agents\\4h_s2.npz",
+      "seed": 0,
+      "scenario": 2,
+      "sha256": "c918084e21c2dc6ab1cc183f7c915900e197bc9d95e069c198dacbb9bb5655ac",
+      "config_sha256": "428e86b0f732eb36cac318729c54a494f99aba2a67bf0a7f849855db223e2031"
+    },
+    {
+      "path": "runs\\comfort_history\\seed1\\agents\\4h_s1.npz",
+      "seed": 1,
+      "scenario": 1,
+      "sha256": "36794c16c92af4bbba01a7db2c850b38819b7670e0250d35b3eaf8be1549970b",
+      "config_sha256": "428e86b0f732eb36cac318729c54a494f99aba2a67bf0a7f849855db223e2031"
+    },
+    {
+      "path": "runs\\comfort_history\\seed1\\agents\\4h_s2.npz",
+      "seed": 1,
+      "scenario": 2,
+      "sha256": "d1db3b41d04ab091a9176e91748e7dd34c56f739f2977491ef9217f25fab13fe",
+      "config_sha256": "428e86b0f732eb36cac318729c54a494f99aba2a67bf0a7f849855db223e2031"
+    },
+    {
+      "path": "runs\\comfort_finetune\\seed0\\agents\\4h_s1.npz",
+      "seed": 0,
+      "scenario": 1,
+      "sha256": "b55f3032564ec812a8cb538c4aab3990347769d1966061f56725d250f73294e8",
+      "config_sha256": "93903f3653f73e3fcf2c9da682159685f97a2a0dd1495d11dda0bb0b052650a2"
+    },
+    {
+      "path": "runs\\comfort_finetune\\seed0\\agents\\4h_s2.npz",
+      "seed": 0,
+      "scenario": 2,
+      "sha256": "6db8218ff558e3e3a508f005c47911bb048eeb838481fcd7b702c4da0ec30b0a",
+      "config_sha256": "93903f3653f73e3fcf2c9da682159685f97a2a0dd1495d11dda0bb0b052650a2"
+    },
+    {
+      "path": "runs\\comfort_finetune\\seed0\\agents\\4h_s3.npz",
+      "seed": 0,
+      "scenario": 3,
+      "sha256": "b81a0edb7f726915581337840282fe5f07516a99facfede788735703451e65d9",
+      "config_sha256": "93903f3653f73e3fcf2c9da682159685f97a2a0dd1495d11dda0bb0b052650a2"
+    },
+    {
+      "path": "runs\\comfort_finetune\\seed0\\agents\\4h_s4.npz",
+      "seed": 0,
+      "scenario": 4,
+      "sha256": "403a63cc32e4cac5e41d83b21108277718699c8bb90f2b440e6d46a40f97c6d1",
+      "config_sha256": "93903f3653f73e3fcf2c9da682159685f97a2a0dd1495d11dda0bb0b052650a2"
+    },
+    {
+      "path": "runs\\comfort_finetune\\seed1\\agents\\4h_s1.npz",
+      "seed": 1,
+      "scenario": 1,
+      "sha256": "12bcd798d2a1cc4b3b5fb49352c1b674aa66b1b289a74a134a7cd0c07987b3f1",
+      "config_sha256": "93903f3653f73e3fcf2c9da682159685f97a2a0dd1495d11dda0bb0b052650a2"
+    },
+    {
+      "path": "runs\\comfort_finetune\\seed1\\agents\\4h_s2.npz",
+      "seed": 1,
+      "scenario": 2,
+      "sha256": "bb29ee7806b974294054f1e310e98ce13b4a4645af24a4f89931cea663300eee",
+      "config_sha256": "93903f3653f73e3fcf2c9da682159685f97a2a0dd1495d11dda0bb0b052650a2"
+    },
+    {
+      "path": "runs\\comfort_finetune\\seed1\\agents\\4h_s3.npz",
+      "seed": 1,
+      "scenario": 3,
+      "sha256": "7065e6157aa6c403e76e0856a0854c664a644e8aa3cbdb6f0aa3c6775213d101",
+      "config_sha256": "93903f3653f73e3fcf2c9da682159685f97a2a0dd1495d11dda0bb0b052650a2"
+    },
+    {
+      "path": "runs\\comfort_finetune\\seed1\\agents\\4h_s4.npz",
+      "seed": 1,
+      "scenario": 4,
+      "sha256": "aec50e97f9e5d1b78ccb6cf16279a5ccab42a0eddd8624cdebec661e05a30033",
+      "config_sha256": "93903f3653f73e3fcf2c9da682159685f97a2a0dd1495d11dda0bb0b052650a2"
+    },
+    {
+      "path": "runs\\comfort_band\\seed0\\agents\\4h_s1.npz",
+      "seed": 0,
+      "scenario": 1,
+      "sha256": "017f585ce225adc0d7609b68b0ec6485be865845895c945a71a6f831d1a4213b",
+      "config_sha256": "c54e0b0a05811660d95c6b40c78de70071d58a358f5a9c5a410bbf686f443b7f"
+    },
+    {
+      "path": "runs\\comfort_band\\seed0\\agents\\4h_s2.npz",
+      "seed": 0,
+      "scenario": 2,
+      "sha256": "6eaec814e21d4e91f1ee0a1173b447899457daa99b2d7cdac6d218f8fdabe310",
+      "config_sha256": "c54e0b0a05811660d95c6b40c78de70071d58a358f5a9c5a410bbf686f443b7f"
+    },
+    {
+      "path": "runs\\comfort_band\\seed0\\agents\\4h_s3.npz",
+      "seed": 0,
+      "scenario": 3,
+      "sha256": "604b6de7cfe332b1bfe46837dc8c1cb8a2bb7ab7d545ff29fdea47d7142f4cfd",
+      "config_sha256": "c54e0b0a05811660d95c6b40c78de70071d58a358f5a9c5a410bbf686f443b7f"
+    },
+    {
+      "path": "runs\\comfort_band\\seed0\\agents\\4h_s4.npz",
+      "seed": 0,
+      "scenario": 4,
+      "sha256": "27c97a1f3c819b47f6992dda5a734c29339510f8e754af8c7a62ea9bf6fc5527",
+      "config_sha256": "c54e0b0a05811660d95c6b40c78de70071d58a358f5a9c5a410bbf686f443b7f"
+    },
+    {
+      "path": "runs\\comfort_band\\seed1\\agents\\4h_s1.npz",
+      "seed": 1,
+      "scenario": 1,
+      "sha256": "13fc60a6b3b781cea8d20a863224b61acd28a46737ff7098564bda5b9f16b4d0",
+      "config_sha256": "c54e0b0a05811660d95c6b40c78de70071d58a358f5a9c5a410bbf686f443b7f"
+    },
+    {
+      "path": "runs\\comfort_band\\seed1\\agents\\4h_s2.npz",
+      "seed": 1,
+      "scenario": 2,
+      "sha256": "3e45dfdca8c50e4e64a0e7a65ee2dcc8ed367a3147d216fc47fc5793af0d4ebe",
+      "config_sha256": "c54e0b0a05811660d95c6b40c78de70071d58a358f5a9c5a410bbf686f443b7f"
+    },
+    {
+      "path": "runs\\comfort_band\\seed1\\agents\\4h_s3.npz",
+      "seed": 1,
+      "scenario": 3,
+      "sha256": "2872424b2de8778fff93dfb2cf1339bf714d1dfc7829dbd62e36c6e23c745579",
+      "config_sha256": "c54e0b0a05811660d95c6b40c78de70071d58a358f5a9c5a410bbf686f443b7f"
+    },
+    {
+      "path": "runs\\comfort_band\\seed1\\agents\\4h_s4.npz",
+      "seed": 1,
+      "scenario": 4,
+      "sha256": "074e0a27d61b8632be8dada26ec795b87bfc9bd6d14b33c2445d619633eb0453",
+      "config_sha256": "c54e0b0a05811660d95c6b40c78de70071d58a358f5a9c5a410bbf686f443b7f"
+    },
+    {
+      "path": "runs\\comfort_residual\\seed0\\agents\\4h_s1.npz",
+      "seed": 0,
+      "scenario": 1,
+      "sha256": "c3c4f0de1f5f96f47e1078ba8167195d4526770404b639681ce9563579f0b1df",
+      "config_sha256": "071d16b12d21d420b903dc4394bb8df849bcd610b49a990adf3b99dc40841aaf"
+    },
+    {
+      "path": "runs\\comfort_residual\\seed1\\agents\\4h_s1.npz",
+      "seed": 1,
+      "scenario": 1,
+      "sha256": "771f8af7a0dea99d57fa120798e1f1a60d4394d816246e9cfa0c1a5afb47316c",
+      "config_sha256": "071d16b12d21d420b903dc4394bb8df849bcd610b49a990adf3b99dc40841aaf"
+    },
+    {
+      "path": "previous_run_results\\scenario3_improved\\seed0\\agents\\4h_s1.npz",
+      "seed": 0,
+      "scenario": 1,
+      "sha256": "604f72163c7d5c837c5f5a28320a649d14c340d7a2891b7d9605cafc7712d379",
+      "control": "Gaussian"
+    },
+    {
+      "path": "previous_run_results\\scenario3_improved\\seed1\\agents\\4h_s1.npz",
+      "seed": 1,
+      "scenario": 1,
+      "sha256": "68a567451e3ea25ff4b148097615e3d52720ff65deb55ac836862229f68e8db3",
+      "control": "Gaussian"
+    },
+    {
+      "path": "runs\\comfort_mse\\seed0\\agents\\4h_s1.npz",
+      "seed": 0,
+      "scenario": 1,
+      "sha256": "d99950ca234580ceccb5185878b927ad70eb75d1dd4a703be27881d3c804c7e3",
+      "control": "initial_MSE"
+    },
+    {
+      "path": "runs\\comfort_mse\\seed1\\agents\\4h_s1.npz",
+      "seed": 1,
+      "scenario": 1,
+      "sha256": "2b20f4a8a7007ddd42eb57f407faab5787b7329fc17f630e45a6c4425e5c6823",
+      "control": "initial_MSE"
+    }
+  ],
+  "selection": "March validation only; all candidates frozen before December evaluation",
+  "periods": [
+    "validation",
+    "test",
+    "holdout"
+  ],
+  "further_training": false,
+  "test": "April\u2013November 2016 exploratory",
+  "holdout": "December 1\u201324 2016 final check"
+}

@@ -1,0 +1,3 @@
+controller,seed,house_intervals,cold_house_intervals,warm_house_intervals,band_reachable_but_violated_house_intervals,band_unreachable_at_visited_state_house_intervals,full_heat_cold_house_intervals
+history_mean,0,9216,2257,410,2294,373,175
+history_mean,1,9216,1303,5,947,361,286

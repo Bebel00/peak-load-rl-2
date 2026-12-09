@@ -1,0 +1,15 @@
+{
+  "all_season_validated": false,
+  "power_control_validated": false,
+  "further_training": false,
+  "retained_thermal_mean_comfort_pct": [
+    71.06119791666667,
+    85.80729166666667
+  ],
+  "retained_thermal_sampled_comfort_pct": [
+    60.275607638888886,
+    74.59852430555556
+  ],
+  "final_check": "December 1-24 2016; no fitting/tuning after viewing it",
+  "decision": "Retain improved thermal policies as diagnostic checkpoints; stop wider training. Cold-weather control and repeatable power gains remain unresolved."
+}

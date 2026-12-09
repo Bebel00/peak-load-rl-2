@@ -1,0 +1,18 @@
+{
+  "decision": "Stop broader power-training expansion; retain the validated +2M thermal S1 policies and the corrected forecast path.",
+  "reason": "Both completed full-network power/forecast pilots failed the paired comfort/utility checks. The bounded learned correction worsened both S1 seeds versus its unchanged thermal starting policy, including after startup, so its early S2 training was stopped. More houses/seeds would multiply unvalidated control training rather than resolve it.",
+  "selected_thermal_study": "comfort_history",
+  "selected_scenario": 1,
+  "diagnostic_houses": [
+    4
+  ],
+  "diagnostic_seeds": [
+    0,
+    1
+  ],
+  "expanded_houses": false,
+  "additional_seeds": false,
+  "scenario5": false,
+  "further_training": false,
+  "selected_before_final_holdout": true
+}

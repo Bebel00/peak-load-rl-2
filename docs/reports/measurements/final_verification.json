@@ -1,0 +1,15 @@
+{
+  "frozen_hashes_verified": 26,
+  "completed_policies": 22,
+  "rl_trajectories": 132,
+  "metric_rows": 228,
+  "per_house_rows": 528,
+  "all_finite": true,
+  "all_expected_lengths": true,
+  "code_tests": "47 passed; source unchanged since that test run",
+  "source_commit": "de19a97",
+  "per_house_aggregation_verified": true,
+  "raw_reported_rewards_match": true,
+  "training_stopped": true,
+  "evaluations_completed": true
+}
