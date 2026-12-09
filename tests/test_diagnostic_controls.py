@@ -36,8 +36,10 @@ def test_reward_coefficients_are_loaded_from_run_config(tmp_path):
     path = tmp_path / "config.json"
     config = json.loads(path.read_text())
     config["temperature_mse_weight"] = 1.0
+    config["observation_schema"] = "temperature_history_clock"
     path.write_text(json.dumps(config))
     env = make_env(tmp_path, 2, 1, "train")
+    assert env.observe_history and env.observation_space.shape == (11,)
     assert env._reward(np.full(2, 22), np.full(2, 21), 0) == pytest.approx(-1)
 
 
@@ -141,3 +143,26 @@ def test_experiment_resume_discards_logs_beyond_saved_checkpoint(tmp_path):
         rows = pd.read_csv(path)
         assert rows.timesteps.tolist() == [4096, 8192]
         assert rows.mean_reward.iloc[-1] != 999
+
+
+def test_history_records_previous_state_without_changing_physics():
+    from peakrl.env import TCLClusterEnv
+    forecast = lambda features, history: np.arange(8) * 1000.
+    env = TCLClusterEnv(2, observe_history=True, room_temperature_center=21, room_temperature_scale=5,
+                        forecaster=forecast, whole_forecast=True)
+    base = TCLClusterEnv(2, observe_actions=True, room_temperature_center=21, room_temperature_scale=5)
+    obs, _ = env.reset(seed=0)
+    base.reset(seed=0)
+    assert obs.shape == (19,)
+    np.testing.assert_array_equal(obs[7:11], [0, 0, 0, 1])
+    for step in range(2):
+        previous = env.room.copy()
+        action = np.array([.2, -.1])
+        obs, reward, _, _, info = env.step(action)
+        expected = base.step(action)
+        np.testing.assert_array_equal(obs[:7], expected[0])
+        assert reward == expected[1]
+        np.testing.assert_allclose(obs[7:9] * 5 + 21, previous, atol=2e-6)
+        angle = 2 * np.pi * (step + 1) / 96
+        np.testing.assert_allclose(obs[9:11], [np.sin(angle), np.cos(angle)], atol=1e-7)
+        np.testing.assert_allclose(obs[11:], np.arange(8) * 1000 / env.max_power, atol=1e-7)

@@ -7,11 +7,13 @@ The initial MSE pilot worsened comfort, so its wider sweep was stopped. See the
 Do not interpret the initial pilot
 as evidence that forecasting improves control: some apparent peak savings came from cold houses.
 
-New runs use the mean temperature reward
-`1 - 0.2*(T-21)^2 - 4*max(abs(T-21)-0.5, 0)^2` across houses.
-The small squared error inside 20.5–21.5 °C keeps a preference for 21 °C;
-outside that band, the extra squared penalty can make the reward negative.
-The power penalty is unchanged. Existing runs without `config.json` retain the legacy reward.
+The current diagnostic study uses the mean temperature reward
+`1 - (T-21)^2 - 4*max(abs(T-21)-0.5, 0)^2` across houses.
+It adds previous signed actions, previous indoor temperatures and a daily clock to the state,
+and fine-tunes saved Gaussian policies with a fresh critic for 2M additional steps. Its frozen
+configs and results are under `runs/comfort_history/`; the setup and diagnostic scripts remain
+in `runs/reward_diagnosis/`. The power penalty is unchanged. Existing runs without `config.json`
+retain the legacy reward, and older MSE configs retain their original coefficients and inputs.
 
 Scenario 3 observes the forecast peak margin and its normalized time within the next two hours.
 Scenario 4 now loads the forecaster and observes all eight predicted powers, divided by maximum
@@ -20,16 +22,20 @@ separate for each house in every scenario.
 Archived scenario-4 checkpoints retain their original input layout when evaluated; those old
 agents did not receive forecasts and should not be treated as corrected scenario-4 results.
 
-For a small comparison with matched seeds:
+The earlier 1M-step initial-MSE pilot can be reproduced with:
 
 ```bash
 uv run python scripts/run_seeds.py --run runs/comfort_mse --seeds 0 1 --houses 4 --jobs 6
 ```
 
-This trains scenarios 1–4 for 1M steps each, evaluates April–November 2016, and writes individual
+That command retains the initial pilot's recipe. It trains scenarios 1–4 for 1M steps each,
+evaluates April–November 2016, and writes individual
 and aggregate metrics, comfort statistics, learning curves, power/temperature plots and forecast
 errors under the run directory. Repeating the same command resumes completed training stages.
 Use a new output directory when changing seeds, houses or training budget.
+New training saves per-batch checkpoints and resumes unfinished work, including optimizer and
+simulator state. The diagnostic reports evaluate both sampled and mean actions; the CLI keeps
+the historical sampled-action evaluation.
 
 The sections below describe the original reward and archived results.
 

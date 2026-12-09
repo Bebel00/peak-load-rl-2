@@ -88,6 +88,8 @@ class TCLClusterEnv(gym.Env):
 
     Observation: ``[T_1/50, .., T_n/50, T_out/50, P_total/P_max, P_hvac/P_max]`` plus, when a
     ``forecaster`` is given, a peak margin and peak time (scenario 3) or eight scaled powers (4).
+    Optional thermal history adds previous signed actions, previous indoor temperatures and
+    a daily sine/cosine clock before the forecast features.
     Action: one value in [-1, 1] per house, the fraction of ``hvac_power`` used.
     The environment never terminates; in training the calendar loops over the 2015 split.
     """
@@ -110,6 +112,7 @@ class TCLClusterEnv(gym.Env):
         room_temperature_center: float = 0.0,
         room_temperature_scale: float = TEMPERATURE_SCALE,
         observe_actions: bool = False,
+        observe_history: bool = False,
     ):
         """
         power_penalty:  weight of the power term of the reward (0: scenario 1, 1: scenarios 2 and 3).
@@ -130,7 +133,8 @@ class TCLClusterEnv(gym.Env):
         if room_temperature_scale <= 0:
             raise ValueError("room_temperature_scale must be positive")
         self.room_temperature_center, self.room_temperature_scale = room_temperature_center, room_temperature_scale
-        self.observe_actions = observe_actions
+        self.observe_history = observe_history
+        self.observe_actions = observe_actions or observe_history
         self.weather, habits = load_weather(split), load_habits()
         self.n_steps = len(self.weather["temperature"])
 
@@ -158,7 +162,8 @@ class TCLClusterEnv(gym.Env):
         self._k_wall = dt / wall_capacity
 
         forecast_dim = HORIZON if whole_forecast else 1 + int(forecast_peak_time)
-        obs_dim = n_houses + 3 + n_houses * observe_actions + forecast_dim * (forecaster is not None)
+        obs_dim = (n_houses + 3 + n_houses * self.observe_actions + (n_houses + 2) * observe_history
+                   + forecast_dim * (forecaster is not None))
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (n_houses,), np.float32)
 
@@ -172,6 +177,8 @@ class TCLClusterEnv(gym.Env):
                               [-1.2 / TEMPERATURE_SCALE, 0, 0]])
         if self.observe_actions:
             obs = np.concatenate([obs, np.zeros(self.n)])
+        if self.observe_history:
+            obs = np.concatenate([obs, self._history_observation(self.room, 0)])
         if self.forecaster is not None:
             # Use the same causal history/feature construction at reset and after every step.
             if self.reward_mode == "legacy":
@@ -179,6 +186,11 @@ class TCLClusterEnv(gym.Env):
             else:
                 obs = np.concatenate([obs, self._forecast_observation(0)])
         return obs.astype(np.float32), {}
+
+    def _history_observation(self, previous_room, quarter):
+        angle = 2 * np.pi * quarter / STEPS_PER_DAY
+        return np.concatenate([(previous_room - self.room_temperature_center) / self.room_temperature_scale,
+                               [np.sin(angle), np.cos(angle)]])
 
     def _forecast_observation(self, t):
         forecast = np.asarray(self.forecaster(self.weather["features"][t], self.power_memory), float)
@@ -200,6 +212,7 @@ class TCLClusterEnv(gym.Env):
         setpoints = self.setpoints[quarter]
         other_power = self.base_load[quarter] + self.np_random.normal(0, self.noise_std, self.n)
 
+        previous_room = self.room.copy() if self.observe_history else None
         self.room, self.wall = self._thermal_step(self.room, self.wall, outdoor, action * self.p.hvac_power)
         hvac_power = np.abs(action).sum() * self.p.hvac_power
         total_power = hvac_power + other_power.sum()
@@ -211,6 +224,8 @@ class TCLClusterEnv(gym.Env):
         )
         if self.observe_actions:
             obs = np.concatenate([obs, action])
+        if self.observe_history:
+            obs = np.concatenate([obs, self._history_observation(previous_room, (self.t + 1) % STEPS_PER_DAY)])
         if self.forecaster is not None:
             obs = np.concatenate([obs, self._forecast_observation(self.t)])
 

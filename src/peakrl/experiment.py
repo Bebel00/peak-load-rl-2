@@ -52,7 +52,8 @@ def environment_settings(run: Path, n: int) -> dict:
                         outside_mse_weight=config.get("outside_mse_weight", 4.0),
                         room_temperature_center=config.get("room_temperature_center", 0.0),
                         room_temperature_scale=config.get("room_temperature_scale", 50.0),
-                        observe_actions=config.get("observe_actions", False))
+                        observe_actions=config.get("observe_actions", False),
+                        observe_history=config.get("observation_schema") == "temperature_history_clock")
         return settings
     # Archived 2019/pretrained agents use one forecast feature; this branch's later agents use two.
     path = agent_path(run, n, 3)
@@ -109,7 +110,7 @@ def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: in
     config = json.loads((run / "config.json").read_text())
     initial_weights = None
     if config.get("initial_agent"):
-        initial_weights = dict(np.load(Path(config["initial_agent"])))
+        initial_weights = dict(np.load(Path(config["initial_agent"].format(n=n, seed=seed, scenario=scenario))))
         for name in ("vf_w", "vf_b"):
             initial_weights[name] *= config.get("initial_value_scale", 1.0)
     (run / "training_diagnostics").mkdir(exist_ok=True)
