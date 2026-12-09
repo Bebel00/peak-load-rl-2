@@ -79,7 +79,13 @@ def make_env(run: Path, n: int, scenario: int, split: str) -> TCLClusterEnv:
         return TCLClusterEnv(n, split, **settings)
     profile = load_profile(run, n)
     kwargs = {"power_penalty": 1.0, "peak_threshold": peak_threshold(profile)}
-    if scenario in (3, 4):
+    needs_forecast = scenario in (3, 4)
+    path = agent_path(run, n, scenario)
+    if scenario == 4 and settings["reward_mode"] == "legacy" and path.exists():
+        # Old S4 agents were trained without a forecaster, just like S2.
+        with np.load(path) as weights:
+            needs_forecast = weights["pi_fc0_w"].shape[0] > n + 3
+    if needs_forecast:
         kwargs.update(forecaster=Forecaster.load(run / "forecasters" / f"{n}h.npz"), initial_power=profile[:POWER_MEMORY])
     if scenario == 4:
         kwargs.update(whole_forecast=True)

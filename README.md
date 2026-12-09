@@ -12,6 +12,8 @@ Scenario 3 observes the forecast peak margin and its normalized time within the 
 Scenario 4 now loads the forecaster and observes all eight predicted powers, divided by maximum
 cluster power. Both use the scenario-1 profile to fit the forecaster. Indoor temperatures remain
 separate for each house in every scenario.
+Archived scenario-4 checkpoints retain their original input layout when evaluated; those old
+agents did not receive forecasts and should not be treated as corrected scenario-4 results.
 
 For a small comparison with matched seeds:
 

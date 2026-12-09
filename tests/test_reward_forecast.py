@@ -58,3 +58,17 @@ def test_scenario4_loads_forecaster(tmp_path):
     obs, _ = env.reset(seed=0)
     assert obs.shape == (13,)
     assert np.any(obs[-HORIZON:] != 0)
+
+
+def test_archived_scenario4_keeps_original_inputs():
+    from pathlib import Path
+    from peakrl.agents import load_policy, rollout
+    from peakrl.experiment import agent_path
+
+    run = Path(__file__).resolve().parents[1] / "previous_run_results/scenario4_testing/seed1"
+    old = make_env(run, 2, 4, "test")
+    assert old.forecaster is None and old.observation_space.shape == (5,)
+    actual = rollout(old, load_policy(agent_path(run, 2, 4), seed=1), 20, seed=1)
+    expected = rollout(make_env(run, 2, 2, "test"), load_policy(agent_path(run, 2, 2), seed=1), 20, seed=1)
+    np.testing.assert_array_equal(actual["temperatures"], expected["temperatures"])
+    np.testing.assert_array_equal(actual["total_power"], expected["total_power"])
