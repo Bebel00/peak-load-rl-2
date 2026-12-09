@@ -62,7 +62,8 @@ def test_integral_prior_with_control_history_and_forecast():
     from peakrl.trpo import network, train_trpo
     env = TCLClusterEnv(2, observe_actions=True, room_temperature_center=21, room_temperature_scale=5,
                         forecaster=lambda features, history: np.full(8, 1000.), whole_forecast=True)
-    kwargs = dict(initial_action_std=.005, residual_controller_gain=.02, residual_action_limit=.004, reward_scale=.001)
+    kwargs = dict(initial_action_std=.005, residual_controller_gain=.02, residual_action_limit=.004,
+                  reward_scale=.001, reward_offset=1.)
     initial = train_trpo(env, 0, **kwargs)
     obs, _ = env.reset(seed=0)
     assert obs.shape == (15,)
@@ -76,7 +77,9 @@ def test_integral_prior_with_control_history_and_forecast():
     np.testing.assert_allclose(obs[5:7], [.2, -.1])
     np.testing.assert_array_equal(obs, info["observation"])
     np.testing.assert_array_equal(info["forecast"], np.full(8, 1000.))
-    trained = train_trpo(env, 256, steps_per_batch=256, **kwargs)
+    diagnostics = []
+    trained = train_trpo(env, 256, steps_per_batch=256, diagnostics=diagnostics.append, **kwargs)
+    assert diagnostics[0]["scaled_mean_reward"] == pytest.approx((diagnostics[0]["mean_reward"] - 1) * .001)
     np.testing.assert_array_equal(trained["action_skip"], initial["action_skip"])
     assert all(np.isfinite(value).all() for value in trained.values())
 

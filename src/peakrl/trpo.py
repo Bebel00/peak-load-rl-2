@@ -131,6 +131,7 @@ def train_trpo(
     vf_iters: int = 3,
     vf_batch: int = 128,
     reward_scale: float = 1.0,
+    reward_offset: float = 0.0,
     diagnostics=None,
     initial_action_std: float = 1.0,
     residual_controller_gain: float = 0.0,
@@ -140,6 +141,8 @@ def train_trpo(
     """Train on ``env`` and return the network parameters. ``log(timesteps, mean_reward)`` is called per batch."""
     if not np.isfinite(reward_scale) or reward_scale <= 0:
         raise ValueError("reward_scale must be positive and finite")
+    if not np.isfinite(reward_offset):
+        raise ValueError("reward_offset must be finite")
     if not np.isfinite(initial_action_std) or initial_action_std <= 0:
         raise ValueError("initial_action_std must be positive and finite")
     if residual_controller_gain > 0 and not getattr(env, "observe_actions", False):
@@ -192,7 +195,7 @@ def train_trpo(
         observations[-1] = obs
         timesteps += steps_per_batch
         raw_mean_reward = float(rewards.mean())
-        rewards *= reward_scale
+        rewards = (rewards - reward_offset) * reward_scale
 
         # Generalised advantage estimation, bootstrapped with the value of the last observation.
         all_obs = torch.from_numpy(observations)

@@ -14,6 +14,11 @@ improved fitting but did not restore control. Centered temperature inputs alone 
 previous signed actions helped, but did not pass validation at the original training budget.
 Sampling was another source of variation, although using mean actions did not fix the failure.
 
+The colder training year has limited capacity constraints: a greedy wall-state oracle fell
+below 20.5 °C in 65 quarter-hours, reaching 19.46 °C at full heating. The integral controller
+still achieved 99.72% comfort over that year. These rare limits do not explain the much
+larger learned-policy failures, and no HVAC capacity or thermal physics was changed.
+
 A simple integral thermostat maintained 99.8% comfort in March using room temperature
 and its previous action, without wall-state access. A separate wall-state oracle reached
 100%; it was only a feasibility check. An unrestricted learned residual around the
@@ -56,6 +61,10 @@ architecture and observations. `initial_agent` selects the checkpoint and
 `initial_value_scale` converts its critic output to the learner's reward units. New forecast
 inputs can be appended with zero initial weights. This adds training to an existing policy,
 so total training budgets differ from the from-scratch comparisons.
+That warm-start candidate failed the same validation gate and was not expanded. A further
+numerical test uses `training_reward_offset: 1` and `training_reward_scale: 1`: subtracting
+a constant leaves the optimal continuing discounted objective unchanged. Raw rewards stay
+unchanged in the environment and logs.
 
 The two earlier Gaussian S1 controls were redundant retraining: both match the existing
 four-house `scenario3_improved` checkpoints bit-for-bit. Subsequent diagnostics reuse them.

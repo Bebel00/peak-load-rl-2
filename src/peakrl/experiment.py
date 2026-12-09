@@ -122,6 +122,7 @@ def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: in
         weights = train_trpo(make_env(run, n, scenario, "train"), timesteps, seed,
                              lambda t, r: curve.write(f"{t},{r:.6f}\n"),
                              reward_scale=config.get("training_reward_scale", 1.0), diagnostics=writer.writerow,
+                             reward_offset=config.get("training_reward_offset", 0.0),
                              initial_action_std=config.get("initial_action_std", 1.0),
                              residual_controller_gain=config.get("residual_controller_gain", 0.0),
                              residual_action_limit=config.get("residual_action_limit", 0.0),
