@@ -7,12 +7,14 @@ The initial MSE pilot worsened comfort, so its wider sweep was stopped. See the
 Do not interpret the initial pilot
 as evidence that forecasting improves control: some apparent peak savings came from cold houses.
 
-The current diagnostic study uses the mean temperature reward
+The retained temperature policy uses the mean temperature reward
 `1 - (T-21)^2 - 4*max(abs(T-21)-0.5, 0)^2` across houses.
 It adds previous signed actions, previous indoor temperatures and a daily clock to the state,
 and fine-tunes saved Gaussian policies with a fresh critic for 2M additional steps. Its frozen
 configs and results are under `runs/comfort_history/`; the setup and diagnostic scripts remain
-in `runs/reward_diagnosis/`. The power penalty is unchanged. Existing runs without `config.json`
+in `runs/reward_diagnosis/`. March comfort reached 95.3%/99.9% with mean actions on four houses,
+seeds 0/1. Later matched power/forecast pilots failed to show consistent benefit, so expansion
+to more houses/seeds was stopped. The power penalty is unchanged. Existing runs without `config.json`
 retain the legacy reward, and older MSE configs retain their original coefficients and inputs.
 
 Scenario 3 observes the forecast peak margin and its normalized time within the next two hours.
@@ -28,7 +30,8 @@ The earlier 1M-step initial-MSE pilot can be reproduced with:
 uv run python scripts/run_seeds.py --run runs/comfort_mse --seeds 0 1 --houses 4 --jobs 6
 ```
 
-That command retains the initial pilot's recipe. It trains scenarios 1–4 for 1M steps each,
+That command retains the failed initial pilot's recipe and is for reproducing it, not a
+recommended wider sweep. It trains scenarios 1–4 for 1M steps each,
 evaluates April–November 2016, and writes individual
 and aggregate metrics, comfort statistics, learning curves, power/temperature plots and forecast
 errors under the run directory. Repeating the same command resumes completed training stages.
