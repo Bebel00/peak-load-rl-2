@@ -39,6 +39,7 @@ def main(argv=None):
     run, houses = args.run, args.houses
 
     def train(scenarios):
+        experiment.prepare_run(run)
         _parallel(args.jobs, experiment.train, [(run, n, s, args.timesteps, args.seed) for s in scenarios for n in houses])
 
     def forecast():
@@ -54,7 +55,7 @@ def main(argv=None):
     if args.command == "reproduce":
         train([1])
         forecast()
-        train([2, 3])
+        train([s for s in args.scenarios if s != 1])
         evaluate()
     elif args.command == "train":
         train(args.scenarios)

@@ -1,5 +1,31 @@
 # peakrl
 
+## Revised reward experiments
+
+New runs use the mean temperature reward
+`1 - 0.2*(T-21)^2 - 4*max(abs(T-21)-0.5, 0)^2` across houses.
+The small squared error inside 20.5–21.5 °C keeps a preference for 21 °C;
+outside that band, the extra squared penalty can make the reward negative.
+The power penalty is unchanged. Existing runs without `config.json` retain the legacy reward.
+
+Scenario 3 observes the forecast peak margin and its normalized time within the next two hours.
+Scenario 4 now loads the forecaster and observes all eight predicted powers, divided by maximum
+cluster power. Both use the scenario-1 profile to fit the forecaster. Indoor temperatures remain
+separate for each house in every scenario.
+
+For a small comparison with matched seeds:
+
+```bash
+uv run python scripts/run_seeds.py --run runs/comfort_mse --seeds 0 1 --houses 4 --jobs 6
+```
+
+This trains scenarios 1–4 for 1M steps each, evaluates April–November 2016, and writes individual
+and aggregate metrics, comfort statistics, learning curves, power/temperature plots and forecast
+errors under the run directory. Repeating the same command resumes completed training stages.
+Use a new output directory when changing seeds, houses or training budget.
+
+The sections below describe the original reward and archived results.
+
 Code related to
 
 > V. Taboga, A. Bellahsen, H. Dagdougui, *Deep Reinforcement Learning For Peak Load Reduction In

@@ -1,8 +1,9 @@
 """Gymnasium environment: a cluster of electrically heated/cooled houses (section IV of the paper).
 
 This is a port of ``gym_tcl/envs/real_building_cc.py`` (``Building-v1``) from the original 2019
-code. The physics, reward and observation are kept identical, including the quirks listed in the
-README, so that the agents trained in 2019 behave the same here. Two things changed:
+code. The physics retains the quirks listed in the README. Archived agents use the legacy
+reward and observations; new runs use a squared comfort penalty and normalized forecasts.
+Two changes speed up the simulator:
 
 * the 1000 explicit Euler sub-steps per house are evaluated in closed form (the sub-step is a
   linear map with constant coefficients), which is ~1000x faster and equal to round-off;
@@ -84,7 +85,7 @@ class TCLClusterEnv(gym.Env):
     """A single agent sets the heating (+) / cooling (-) power of every house, every 15 minutes.
 
     Observation: ``[T_1/50, .., T_n/50, T_out/50, P_total/P_max, P_hvac/P_max]`` plus, when a
-    ``forecaster`` is given (scenario 3), ``(P_peak - max(2h forecast)) / P_max``.
+    ``forecaster`` is given, a peak margin and peak time (scenario 3) or eight scaled powers (4).
     Action: one value in [-1, 1] per house, the fraction of ``hvac_power`` used.
     The environment never terminates; in training the calendar loops over the 2015 split.
     """
@@ -99,7 +100,9 @@ class TCLClusterEnv(gym.Env):
         initial_power=None,
         params: HouseParams = HouseParams(),
         noise_std: float = 250.0,
-        whole_forecast: bool = False
+        whole_forecast: bool = False,
+        reward_mode: str = "quadratic",
+        forecast_peak_time: bool = True,
     ):
         """
         power_penalty:  weight of the power term of the reward (0: scenario 1, 1: scenarios 2 and 3).
@@ -112,6 +115,9 @@ class TCLClusterEnv(gym.Env):
         self.power_penalty, self.peak_threshold = power_penalty, peak_threshold
         self.forecaster, self.noise_std = forecaster, noise_std
         self.whole_forecast = whole_forecast
+        if reward_mode not in ("quadratic", "legacy"):
+            raise ValueError(f"Unknown reward mode: {reward_mode}")
+        self.reward_mode, self.forecast_peak_time = reward_mode, forecast_peak_time
         self.weather, habits = load_weather(split), load_habits()
         self.n_steps = len(self.weather["temperature"])
 
@@ -138,7 +144,8 @@ class TCLClusterEnv(gym.Env):
         self._k_air = dt / air_capacity
         self._k_wall = dt / wall_capacity
 
-        obs_dim = n_houses + 3 + (2 + (HORIZON - 2) * (self.whole_forecast is True)) * (forecaster is not None)
+        forecast_dim = HORIZON if whole_forecast else 1 + int(forecast_peak_time)
+        obs_dim = n_houses + 3 + forecast_dim * (forecaster is not None)
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (n_houses,), np.float32)
 
@@ -150,12 +157,24 @@ class TCLClusterEnv(gym.Env):
         self.power_memory = self.initial_power.copy()
         obs = np.concatenate([self.room / TEMPERATURE_SCALE, [-1.2 / TEMPERATURE_SCALE, 0, 0]])
         if self.forecaster is not None:
-            obs = np.append(obs, 0)
-            if (self.whole_forecast is True):
-                obs = np.concatenate([obs, [0] * HORIZON])
+            # Use the same causal history/feature construction at reset and after every step.
+            if self.reward_mode == "legacy":
+                obs = np.concatenate([obs, np.zeros(self.observation_space.shape[0] - obs.size)])
             else:
-                obs = np.append(obs, 0)
+                obs = np.concatenate([obs, self._forecast_observation(0)])
         return obs.astype(np.float32), {}
+
+    def _forecast_observation(self, t):
+        forecast = np.asarray(self.forecaster(self.weather["features"][t], self.power_memory), float)
+        if forecast.shape != (HORIZON,) or not np.isfinite(forecast).all():
+            raise ValueError("Forecaster must return eight finite powers in W")
+        if self.whole_forecast:
+            return forecast / self.max_power
+        summary = [(self.peak_threshold - forecast.max()) / self.max_power]
+        if self.forecast_peak_time:
+            divisor = 1 if self.reward_mode == "legacy" else HORIZON - 1
+            summary.append(float(np.argmax(forecast)) / divisor)
+        return np.asarray(summary)
 
     def step(self, action):
         action = np.asarray(action, float)
@@ -173,12 +192,7 @@ class TCLClusterEnv(gym.Env):
             [self.room / TEMPERATURE_SCALE, [outdoor / TEMPERATURE_SCALE, total_power / self.max_power, hvac_power / self.max_power]]
         )
         if self.forecaster is not None:
-            forecast = self.forecaster(self.weather["features"][self.t], self.power_memory)
-            if self.whole_forecast:
-                obs = np.concatenate([obs, forecast])
-            else:
-                forecast_peak_time = np.argmax(forecast)
-                obs = np.append(obs, [(self.peak_threshold - forecast.max()) / self.max_power, forecast_peak_time])
+            obs = np.concatenate([obs, self._forecast_observation(self.t)])
 
         info = {
             "timestamp": self.weather["timestamp"][self.t],
@@ -188,6 +202,7 @@ class TCLClusterEnv(gym.Env):
             "hvac_power": hvac_power,
         }
         reward = self._reward(self.room, setpoints, total_power)
+        info["reward"] = reward
 
         self.t += 1
         truncated = False
@@ -199,11 +214,14 @@ class TCLClusterEnv(gym.Env):
         return obs.astype(np.float32), reward, False, truncated, info
 
     def _reward(self, room, setpoints, total_power):
-        """Eq. (9)-(10) as implemented in 2019 (the paper has typos, see README)."""
+        """Soft in-band squared error plus a strong, smooth squared hinge outside comfort."""
         half_band = self.p.comfort_band / 2
-        gaussian = np.exp(-0.5 * (room - setpoints) ** 2).sum()
-        out_of_band = np.maximum(np.abs(room - setpoints) - half_band, 0).sum()
-        r_temperature = gaussian - 0.1 * out_of_band
+        error = np.abs(room - setpoints)
+        outside = np.maximum(error - half_band, 0)
+        if self.reward_mode == "legacy":
+            r_temperature = np.exp(-0.5 * error**2).sum() - 0.1 * outside.sum()
+        else:
+            r_temperature = (1.0 - 0.2 * error**2 - 4.0 * outside**2).sum()
         peak_factor = 1.0 if total_power >= self.peak_threshold else 0.7
         r_power = -peak_factor * total_power * 5 * 10e-6  # sic: 5e-5, not the 5e-6 of the paper
         return float((r_temperature + self.power_penalty * r_power) / self.n)
