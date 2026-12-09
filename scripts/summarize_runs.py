@@ -48,11 +48,11 @@ def summarize(root):
 
     fig, axes = plt.subplots(len(houses), 1, figsize=(10, 3 * len(houses)), squeeze=False, layout="constrained")
     for ax, n in zip(axes[:, 0], houses):
-        for run in runs:
+        for seed_index, run in enumerate(runs):
             for s, color in zip((1, 2, 3, 4), colors):
                 curve = pd.read_csv(run / "agents" / f"{n}h_s{s}.csv")
                 ax.plot(curve.timesteps, curve.mean_reward.rolling(10, min_periods=1).mean(),
-                        color=color, ls="-" if run == runs[0] else "--", label=f"S{s}, {run.name}")
+                        color=color, ls=("-", "--", "-.", ":")[seed_index % 4], label=f"S{s}, {run.name}")
         ax.set(title=f"{n} house(s)", xlabel="Training steps", ylabel="Batch reward (10-batch mean)")
         ax.set_ylim(bottom=-15, top=1.05)
         ax.grid(alpha=.2)
@@ -106,7 +106,7 @@ def summarize(root):
             "All scenarios observe individual indoor temperatures. Forecasts use only available weather and past power.", "",
             "Each seed has its own S1 baseline, peak threshold, and fitted forecaster. "
             "Evaluation uses the same policy/noise seed across scenarios. Changes below are paired within seed. "
-            "Values are mean ± sample standard deviation across seeds; two seeds do not establish a reliable ranking.", "",
+            "Values are mean ± sample standard deviation across seeds. The seed count is small; treat rankings as preliminary.", "",
             "Peak energy counts all consumption during intervals above the threshold; excess peak energy counts only the amount above it. "
             "Comfort is the fraction of house-intervals within 20.5–21.5 °C. No warm-up is removed.", "",
             "| Houses | Scenario | Comfort (%) | Temp RMSE (°C) | Temp std (°C) | Energy change (%) | Peak energy change (%) |",
