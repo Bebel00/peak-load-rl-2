@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import torch
 
 from .agents import load_policy, rollout
 from .env import STEPS_PER_DAY, TEST_STEPS, TCLClusterEnv, load_weather
@@ -114,11 +115,22 @@ def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: in
     (run / "training_diagnostics").mkdir(exist_ok=True)
     fields = ["timesteps", "mean_reward", "scaled_mean_reward", "value_mse", "value_explained_variance",
               "value_std", "target_std", "value_hidden_saturation_pct", "mean_action_std"]
-    with path.with_suffix(".csv").open("w", buffering=1) as curve, \
-         (run / "training_diagnostics" / f"{n}h_s{scenario}.csv").open("w", buffering=1, newline="") as diagnostic:
-        curve.write("timesteps,mean_reward\n")
+    checkpoint = run / "checkpoints" / f"{n}h_s{scenario}.pt"
+    resume = torch.load(checkpoint, map_location="cpu", weights_only=False)["timesteps"] if checkpoint.exists() else 0
+    diagnostic_path = run / "training_diagnostics" / f"{n}h_s{scenario}.csv"
+    for log_path in (path.with_suffix(".csv"), diagnostic_path):
+        if resume and log_path.exists() and log_path.stat().st_size:
+            lines = log_path.read_text().splitlines(keepends=True)
+            log_path.write_text(lines[0] + "".join(line for line in lines[1:] if line.strip() and int(line.split(",")[0]) <= resume))
+    curve_header = not resume or not path.with_suffix(".csv").exists() or not path.with_suffix(".csv").stat().st_size
+    diagnostic_header = not resume or not diagnostic_path.exists() or not diagnostic_path.stat().st_size
+    with path.with_suffix(".csv").open("a" if resume else "w", buffering=1) as curve, \
+         diagnostic_path.open("a" if resume else "w", buffering=1, newline="") as diagnostic:
+        if curve_header:
+            curve.write("timesteps,mean_reward\n")
         writer = csv.DictWriter(diagnostic, fieldnames=fields)
-        writer.writeheader()
+        if diagnostic_header:
+            writer.writeheader()
         weights = train_trpo(make_env(run, n, scenario, "train"), timesteps, seed,
                              lambda t, r: curve.write(f"{t},{r:.6f}\n"),
                              reward_scale=config.get("training_reward_scale", 1.0), diagnostics=writer.writerow,
@@ -126,7 +138,7 @@ def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: in
                              initial_action_std=config.get("initial_action_std", 1.0),
                              residual_controller_gain=config.get("residual_controller_gain", 0.0),
                              residual_action_limit=config.get("residual_action_limit", 0.0),
-                             initial_weights=initial_weights)
+                             initial_weights=initial_weights, checkpoint_path=checkpoint)
     np.savez(path, **weights)
     if scenario == 1:
         env = make_env(run, n, 1, "train")

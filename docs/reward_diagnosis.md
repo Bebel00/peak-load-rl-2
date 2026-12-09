@@ -70,3 +70,19 @@ The two earlier Gaussian S1 controls were redundant retraining: both match the e
 four-house `scenario3_improved` checkpoints bit-for-bit. Subsequent diagnostics reuse them.
 Saved forecasters are reused only after validation on the new 2015 profiles and comparison
 with persistence. Their JSON files record provenance. Commits remain local as requested.
+
+An execution-runtime reload interrupted four unfinished feedback-policy forecasting runs
+near 885k steps and the new history prototype at 209k steps. Their partial curves are kept
+in `runs/reward_diagnosis/interrupted_20261209_0118/`. The weaker feedback recipe was retired
+after its failed S2 benefit check; interrupted S3/S4 curves are not completed results.
+
+New training saves an atomic checkpoint after every TRPO batch: policy, critic, Adam state,
+random generators, simulator state and current observation. Resuming rejects different
+settings and removes log rows beyond the last saved batch. Tests verify bit-for-bit agreement
+with uninterrupted training and correct CSV recovery. The restarted prototype also reproduced
+all 51 previously logged batches exactly for both seeds.
+
+The temperature-history/time-of-day prototype remains in the diagnostic directory until
+validated. It preserves the saved Gaussian actor under the new input encoding, appends zero
+initial feature weights, and starts a fresh critic. No hidden wall temperatures are given
+to that policy. The physical simulator is unchanged.

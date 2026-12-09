@@ -110,3 +110,34 @@ def test_warm_start_preserves_saved_policy_with_extra_forecast_inputs():
     np.testing.assert_allclose(network(np, weights, "pi", obs), network(np, saved, "pi", obs[:5]), atol=1e-7)
     np.testing.assert_array_equal(weights["pi_logstd"], saved["pi_logstd"])
     np.testing.assert_array_equal(weights["pi_fc0_w"][5:], 0)
+
+
+def test_checkpoint_resume_matches_uninterrupted_training(tmp_path):
+    from peakrl.env import TCLClusterEnv
+    from peakrl.trpo import train_trpo
+    kwargs = dict(seed=2, steps_per_batch=128, hidden=(8,), vf_iters=1, vf_batch=64, reward_scale=.001)
+    full = train_trpo(TCLClusterEnv(1), 256, **kwargs)
+    path = tmp_path / "resume.pt"
+    train_trpo(TCLClusterEnv(1), 128, checkpoint_path=path, **kwargs)
+    resumed = train_trpo(TCLClusterEnv(1), 256, checkpoint_path=path, **kwargs)
+    for name in full:
+        np.testing.assert_array_equal(resumed[name], full[name])
+    with pytest.raises(ValueError, match="Checkpoint settings differ"):
+        train_trpo(TCLClusterEnv(1, temperature_mse_weight=1), 384, checkpoint_path=path, **kwargs)
+
+
+def test_experiment_resume_discards_logs_beyond_saved_checkpoint(tmp_path):
+    import pandas as pd
+    from peakrl.experiment import train
+    train(tmp_path, 1, 1, 1, seed=0)
+    curve = tmp_path / "agents/1h_s1.csv"
+    diagnostic = tmp_path / "training_diagnostics/1h_s1.csv"
+    with curve.open("a") as stream:
+        stream.write("8192,999\n")
+    with diagnostic.open("a") as stream:
+        stream.write("8192,999\n")
+    train(tmp_path, 1, 1, 4097, seed=0)
+    for path in (curve, diagnostic):
+        rows = pd.read_csv(path)
+        assert rows.timesteps.tolist() == [4096, 8192]
+        assert rows.mean_reward.iloc[-1] != 999

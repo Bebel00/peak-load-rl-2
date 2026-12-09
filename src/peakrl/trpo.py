@@ -10,6 +10,9 @@ so agents trained here and the converted 2019 agents share one file format.
 
 from __future__ import annotations
 
+import hashlib
+from pathlib import Path
+
 import numpy as np
 import torch
 
@@ -137,6 +140,7 @@ def train_trpo(
     residual_controller_gain: float = 0.0,
     residual_action_limit: float = 0.0,
     initial_weights: dict[str, np.ndarray] | None = None,
+    checkpoint_path: Path | None = None,
 ) -> dict[str, np.ndarray]:
     """Train on ``env`` and return the network parameters. ``log(timesteps, mean_reward)`` is called per batch."""
     if not np.isfinite(reward_scale) or reward_scale <= 0:
@@ -183,6 +187,36 @@ def train_trpo(
 
     obs, _ = env.reset(seed=seed)
     timesteps = 0
+    signature = None
+    if checkpoint_path is not None:
+        checkpoint_path = Path(checkpoint_path)
+        checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        settings = ("n", "split", "p", "noise_std", "power_penalty", "peak_threshold", "reward_mode",
+                    "temperature_mse_weight", "outside_mse_weight", "room_temperature_center",
+                    "room_temperature_scale", "observe_actions")
+        forecaster = getattr(env, "forecaster", None)
+        forecast_hash = None if forecaster is None else hashlib.sha256(
+            b"".join(v.tobytes() for _, v in sorted(forecaster.weights.items()))
+            + forecaster.lags.tobytes() + repr(forecaster.scale).encode()).hexdigest()
+        signature = (1, type(env).__qualname__, tuple((k, repr(getattr(env, k, None))) for k in settings),
+                     forecast_hash, seed, hidden, steps_per_batch, gamma, lam, max_kl, cg_iters, cg_damping,
+                     vf_stepsize, vf_iters, vf_batch, reward_scale, reward_offset, initial_action_std,
+                     residual_controller_gain, residual_action_limit,
+                     tuple((k, tuple(v.shape)) for k, v in params.items()))
+        if checkpoint_path.exists():
+            saved = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+            if saved["signature"] != signature:
+                raise ValueError("Checkpoint settings differ; use a new run directory")
+            with torch.no_grad():
+                for name, value in params.items():
+                    value.copy_(saved["params"][name])
+            vf_optimiser.load_state_dict(saved["optimiser"])
+            rng.bit_generator.state = saved["rng"]
+            env.np_random.bit_generator.state = saved["env_rng"]
+            torch.set_rng_state(saved["torch_rng"])
+            for name, value in saved["environment"].items():
+                setattr(env, name, value)
+            obs, timesteps = saved["observation"], saved["timesteps"]
     while timesteps < total_timesteps:
         # Collect one batch with the current policy.
         observations = np.empty((steps_per_batch + 1, obs.size), np.float32)
@@ -241,4 +275,13 @@ def train_trpo(
                              "mean_action_std": float(np.exp(weights["pi_logstd"]).mean())})
         if log:
             log(timesteps, raw_mean_reward)
+        if checkpoint_path is not None:
+            saved = {"signature": signature, "params": {k: v.detach() for k, v in params.items()},
+                     "optimiser": vf_optimiser.state_dict(), "rng": rng.bit_generator.state,
+                     "env_rng": env.np_random.bit_generator.state, "torch_rng": torch.get_rng_state(),
+                     "environment": {k: getattr(env, k) for k in ("t", "room", "wall", "power_memory")},
+                     "observation": obs, "timesteps": timesteps}
+            temporary = checkpoint_path.with_suffix(".tmp")
+            torch.save(saved, temporary)
+            temporary.replace(checkpoint_path)
     return {name: value.copy() for name, value in weights.items()}
