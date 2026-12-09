@@ -97,14 +97,17 @@ def summarize(root):
     pd.DataFrame(diagnostics).to_csv(results / "forecast_diagnostics.csv", index=False)
 
     settings = json.loads((root / "experiment.json").read_text())
+    config = json.loads((runs[0] / "config.json").read_text())
+    inside = config.get("temperature_mse_weight", .2)
+    outside = config.get("outside_mse_weight", 4.)
     text = ["# Revised comfort reward: initial seed comparison", "",
             f"Seeds: {settings['seeds']}. Training: {settings['timesteps']:,} requested steps per agent "
             "(rounded up to a 4096-step TRPO batch). Test: April–November 2016.", "",
-            "Temperature reward per house: `1 - 0.2*(T-21)^2 - 4*max(abs(T-21)-0.5, 0)^2`. "
+            f"Temperature reward per house: `1 - {inside:g}*(T-21)^2 - {outside:g}*max(abs(T-21)-0.5, 0)^2`. "
             "The existing power penalty is unchanged. S1: comfort only; S2: power penalty; "
             "S3: forecast peak margin and normalized peak time; S4: all eight normalized forecast powers. "
             "All scenarios observe individual indoor temperatures. Forecasts use only available weather and past power.", "",
-            "Each seed has its own S1 baseline, peak threshold, and fitted forecaster. "
+            "Each seed has its own S1 baseline and peak threshold. Forecaster metadata records whether it was fitted or reused after validation. "
             "Evaluation uses the same policy/noise seed across scenarios. Changes below are paired within seed. "
             "Values are mean ± sample standard deviation across seeds. The seed count is small; treat rankings as preliminary.", "",
             "Peak energy counts all consumption during intervals above the threshold; excess peak energy counts only the amount above it. "
@@ -115,6 +118,8 @@ def summarize(root):
         cells = [f"{row[c, 'mean']:.2f} ± {row[c, 'std']:.2f}" for c in
                  ("comfort_pct", "temp_rmse_c", "std_temp", "energy_kwh_change_pct", "peak_energy_kwh_change_pct")]
         text.append(f"| {n} | {s} | " + " | ".join(cells) + " |")
+    text += ["", "Run configuration (including any changes to observations, training scale or controller initialization):", "",
+             "```json", json.dumps(config, indent=2), "```", ""]
     text += ["", "![Comparison](comparison.png)", "", "![Learning curves](learning_curves.png)", "",
              "The learning-curve plot clips its lower axis at −15 to show late training; raw CSVs contain all rewards.", "",
              "![First test week](first_week.png)", "",

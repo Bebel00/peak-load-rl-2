@@ -2,6 +2,11 @@
 
 ## Revised reward experiments
 
+The initial MSE pilot worsened comfort, so its wider sweep was stopped. See the
+[diagnosis](docs/reward_diagnosis.md); detailed runs and decisions are in `runs/reward_diagnosis/`.
+Do not interpret the initial pilot
+as evidence that forecasting improves control: some apparent peak savings came from cold houses.
+
 New runs use the mean temperature reward
 `1 - 0.2*(T-21)^2 - 4*max(abs(T-21)-0.5, 0)^2` across houses.
 The small squared error inside 20.5–21.5 °C keeps a preference for 21 °C;

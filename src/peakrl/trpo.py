@@ -16,11 +16,18 @@ import torch
 
 def network(xp, params, net: str, x):
     """Output of the ``pi`` (action mean) or ``vf`` (value) network; ``xp`` is numpy or torch."""
+    inputs = x
     layer = 0
     while f"{net}_fc{layer}_w" in params:
         x = xp.tanh(x @ params[f"{net}_fc{layer}_w"] + params[f"{net}_fc{layer}_b"])
         layer += 1
-    return x @ params[f"{net}_w"] + params[f"{net}_b"]
+    output = x @ params[f"{net}_w"] + params[f"{net}_b"]
+    if net == "pi" and "action_skip" in params:
+        if "residual_action_limit" in params:
+            limit = params["residual_action_limit"]
+            output = limit * xp.tanh(output / limit)
+        output = output + inputs @ params["action_skip"] + params["action_skip_bias"]
+    return output
 
 
 def sample_action(params, obs, rng: np.random.Generator):
@@ -90,7 +97,10 @@ def _policy_step(params, pi_params, obs, actions, advantages, max_kl, cg_iters, 
             start += value.numel()
 
     surrogate_before, _ = surrogate_and_kl()
-    direction = _conjugate_gradient(fisher_vector_product, flat_grad(surrogate_before), cg_iters)
+    gradient = flat_grad(surrogate_before)
+    if not torch.isfinite(gradient).all() or gradient.norm() < 1e-12:
+        return
+    direction = _conjugate_gradient(fisher_vector_product, gradient, cg_iters)
     full_step = direction / torch.sqrt(0.5 * (direction @ fisher_vector_product(direction)).abs() / max_kl)
     before = torch.cat([value.detach().reshape(-1) for value in pi_params])
     with torch.no_grad():
@@ -120,11 +130,48 @@ def train_trpo(
     vf_stepsize: float = 3e-4,
     vf_iters: int = 3,
     vf_batch: int = 128,
+    reward_scale: float = 1.0,
+    diagnostics=None,
+    initial_action_std: float = 1.0,
+    residual_controller_gain: float = 0.0,
+    residual_action_limit: float = 0.0,
+    initial_weights: dict[str, np.ndarray] | None = None,
 ) -> dict[str, np.ndarray]:
     """Train on ``env`` and return the network parameters. ``log(timesteps, mean_reward)`` is called per batch."""
+    if not np.isfinite(reward_scale) or reward_scale <= 0:
+        raise ValueError("reward_scale must be positive and finite")
+    if not np.isfinite(initial_action_std) or initial_action_std <= 0:
+        raise ValueError("initial_action_std must be positive and finite")
+    if residual_controller_gain > 0 and not getattr(env, "observe_actions", False):
+        raise ValueError("The integral-controller prior requires previous signed actions in the observation")
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     params = _init(env.observation_space.shape[0], env.action_space.shape[0], hidden)
+    with torch.no_grad():
+        params["pi_logstd"].fill_(np.log(initial_action_std))
+        if initial_weights is not None:
+            for name, value in params.items():
+                source = torch.as_tensor(initial_weights[name])
+                if name.endswith("fc0_w") and source.shape[0] < value.shape[0] and source.shape[1] == value.shape[1]:
+                    value.zero_()
+                    value[:source.shape[0]].copy_(source)
+                else:
+                    if source.shape != value.shape:
+                        raise ValueError(f"Warm-start shape mismatch for {name}: {source.shape} != {value.shape}")
+                    value.copy_(source)
+        if residual_controller_gain > 0:
+            n = env.action_space.shape[0]
+            skip = torch.zeros(env.observation_space.shape[0], n)
+            index = torch.arange(n)
+            skip[index, index] = -residual_controller_gain * env.room_temperature_scale
+            skip[n + 3 + index, index] = 1.0
+            params["action_skip"] = skip
+            params["action_skip_bias"] = torch.tensor(
+                residual_controller_gain * (env.setpoints[0] - env.room_temperature_center), dtype=torch.float32)
+            if residual_action_limit > 0:
+                params["residual_action_limit"] = torch.tensor(residual_action_limit, dtype=torch.float32)
+            for name in ("pi_w", "pi_b", "vf_w", "vf_b"):
+                params[name].zero_()
     weights = {name: value.detach().numpy() for name, value in params.items()}  # numpy views, for acting
     pi_params = [value for name, value in params.items() if name.startswith("pi")]
     vf_params = [value for name, value in params.items() if name.startswith("vf")]
@@ -144,6 +191,8 @@ def train_trpo(
             obs, rewards[t], *_ = env.step(np.clip(actions[t], low, high))
         observations[-1] = obs
         timesteps += steps_per_batch
+        raw_mean_reward = float(rewards.mean())
+        rewards *= reward_scale
 
         # Generalised advantage estimation, bootstrapped with the value of the last observation.
         all_obs = torch.from_numpy(observations)
@@ -155,9 +204,10 @@ def train_trpo(
             delta = rewards[t] + gamma * values[t + 1] - values[t]
             advantages[t] = last = delta + gamma * lam * last
         returns = torch.from_numpy(advantages + values[:-1])
-        advantages = torch.from_numpy((advantages - advantages.mean()) / advantages.std())
-
-        _policy_step(params, pi_params, all_obs[:-1], torch.from_numpy(actions), advantages, max_kl, cg_iters, cg_damping)
+        advantage_std = float(advantages.std())
+        if advantage_std > 1e-8:
+            policy_advantages = torch.from_numpy((advantages - advantages.mean()) / advantage_std)
+            _policy_step(params, pi_params, all_obs[:-1], torch.from_numpy(actions), policy_advantages, max_kl, cg_iters, cg_damping)
 
         # Value function regression on the lambda-returns.
         for _ in range(vf_iters):
@@ -168,6 +218,24 @@ def train_trpo(
                 ((network(torch, params, "vf", all_obs[batch])[:, 0] - returns[batch]) ** 2).mean().backward()
                 vf_optimiser.step()
 
+        if diagnostics:
+            with torch.no_grad():
+                hidden_values = all_obs[:-1]
+                layer = 0
+                while f"vf_fc{layer}_w" in params:
+                    hidden_values = torch.tanh(hidden_values @ params[f"vf_fc{layer}_w"] + params[f"vf_fc{layer}_b"])
+                    layer += 1
+                prediction = (hidden_values @ params["vf_w"] + params["vf_b"])[:, 0]
+                residual = prediction - returns
+                target_var = returns.var(unbiased=False).clamp_min(1e-12)
+                diagnostics({"timesteps": timesteps, "mean_reward": raw_mean_reward,
+                             "scaled_mean_reward": float(rewards.mean()),
+                             "value_mse": float((residual**2).mean()),
+                             "value_explained_variance": float(1 - residual.var(unbiased=False) / target_var),
+                             "value_std": float(prediction.std(unbiased=False)),
+                             "target_std": float(returns.std(unbiased=False)),
+                             "value_hidden_saturation_pct": float(100 * (hidden_values.abs() > .99).float().mean()),
+                             "mean_action_std": float(np.exp(weights["pi_logstd"]).mean())})
         if log:
-            log(timesteps, float(rewards.mean()))
+            log(timesteps, raw_mean_reward)
     return {name: value.copy() for name, value in weights.items()}

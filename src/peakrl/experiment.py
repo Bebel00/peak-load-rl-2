@@ -15,6 +15,7 @@ be trained first, then the forecaster, then scenarios 2 and 3.
 from __future__ import annotations
 
 import json
+import csv
 from pathlib import Path
 
 import numpy as np
@@ -45,11 +46,18 @@ def environment_settings(run: Path, n: int) -> dict:
     path = run / "config.json"
     if path.exists():
         config = json.loads(path.read_text())
-        return {k: config[k] for k in ("reward_mode", "forecast_peak_time")}
+        settings = {k: config[k] for k in ("reward_mode", "forecast_peak_time")}
+        settings.update(temperature_mse_weight=config.get("temperature_mse_weight", 0.2),
+                        outside_mse_weight=config.get("outside_mse_weight", 4.0),
+                        room_temperature_center=config.get("room_temperature_center", 0.0),
+                        room_temperature_scale=config.get("room_temperature_scale", 50.0),
+                        observe_actions=config.get("observe_actions", False))
+        return settings
     # Archived 2019/pretrained agents use one forecast feature; this branch's later agents use two.
     path = agent_path(run, n, 3)
     two_features = path.exists() and np.load(path)["pi_fc0_w"].shape[0] == n + 5
-    return {"reward_mode": "legacy", "forecast_peak_time": bool(two_features)}
+    return {"reward_mode": "legacy", "forecast_peak_time": bool(two_features),
+            "room_temperature_center": 0.0, "room_temperature_scale": 50.0, "observe_actions": False}
 
 
 def agent_path(run: Path, n: int, scenario: int) -> Path:
@@ -97,9 +105,27 @@ def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: in
     path = agent_path(run, n, scenario)
     prepare_run(run)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.with_suffix(".csv").open("w", buffering=1) as curve:  # learning curve: mean reward of each batch
+    config = json.loads((run / "config.json").read_text())
+    initial_weights = None
+    if config.get("initial_agent"):
+        initial_weights = dict(np.load(Path(config["initial_agent"])))
+        for name in ("vf_w", "vf_b"):
+            initial_weights[name] *= config.get("initial_value_scale", 1.0)
+    (run / "training_diagnostics").mkdir(exist_ok=True)
+    fields = ["timesteps", "mean_reward", "scaled_mean_reward", "value_mse", "value_explained_variance",
+              "value_std", "target_std", "value_hidden_saturation_pct", "mean_action_std"]
+    with path.with_suffix(".csv").open("w", buffering=1) as curve, \
+         (run / "training_diagnostics" / f"{n}h_s{scenario}.csv").open("w", buffering=1, newline="") as diagnostic:
         curve.write("timesteps,mean_reward\n")
-        weights = train_trpo(make_env(run, n, scenario, "train"), timesteps, seed, lambda t, r: curve.write(f"{t},{r:.6f}\n"))
+        writer = csv.DictWriter(diagnostic, fieldnames=fields)
+        writer.writeheader()
+        weights = train_trpo(make_env(run, n, scenario, "train"), timesteps, seed,
+                             lambda t, r: curve.write(f"{t},{r:.6f}\n"),
+                             reward_scale=config.get("training_reward_scale", 1.0), diagnostics=writer.writerow,
+                             initial_action_std=config.get("initial_action_std", 1.0),
+                             residual_controller_gain=config.get("residual_controller_gain", 0.0),
+                             residual_action_limit=config.get("residual_action_limit", 0.0),
+                             initial_weights=initial_weights)
     np.savez(path, **weights)
     if scenario == 1:
         env = make_env(run, n, 1, "train")
@@ -107,6 +133,7 @@ def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: in
         profile = pd.DataFrame({"timestamp": trajectory["timestamp"], "power": trajectory["total_power"].round().astype(int)})
         (run / "profiles").mkdir(exist_ok=True)
         profile.to_csv(run / "profiles" / f"{n}h.csv.gz", index=False)
+        np.savez_compressed(run / "profiles" / f"{n}h_trajectory.npz", **trajectory)
 
     return f"trained {path}"
 
