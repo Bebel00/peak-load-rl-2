@@ -25,7 +25,7 @@ def summarize(root):
         values = np.array([base.loc[(r.seed, r.houses), name] for r in df.itertuples()])
         df[f"{name}_change_pct"] = 100 * (df[name] / np.where(values != 0, values, np.nan) - 1)
     df.to_csv(results / "metrics_by_seed.csv", index=False)
-    columns = ["comfort_pct", "temp_rmse_c", "outside_degree_hours_per_house", "energy_kwh",
+    columns = ["mean_temp", "std_temp", "comfort_pct", "temp_rmse_c", "outside_degree_hours_per_house", "energy_kwh",
                "peak_energy_kwh", "peak_minutes", "max_power_kw", "excess_peak_energy_kwh",
                "energy_kwh_change_pct", "peak_energy_kwh_change_pct"]
     summary = df.groupby(["houses", "scenario"])[columns].agg(["mean", "std"])
@@ -109,11 +109,11 @@ def summarize(root):
             "Values are mean ± sample standard deviation across seeds; two seeds do not establish a reliable ranking.", "",
             "Peak energy counts all consumption during intervals above the threshold; excess peak energy counts only the amount above it. "
             "Comfort is the fraction of house-intervals within 20.5–21.5 °C. No warm-up is removed.", "",
-            "| Houses | Scenario | Comfort (%) | Temp RMSE (°C) | Energy change (%) | Peak energy change (%) |",
-            "|---|---|---|---|---|---|"]
+            "| Houses | Scenario | Comfort (%) | Temp RMSE (°C) | Temp std (°C) | Energy change (%) | Peak energy change (%) |",
+            "|---|---|---|---|---|---|---|"]
     for (n, s), row in summary.iterrows():
         cells = [f"{row[c, 'mean']:.2f} ± {row[c, 'std']:.2f}" for c in
-                 ("comfort_pct", "temp_rmse_c", "energy_kwh_change_pct", "peak_energy_kwh_change_pct")]
+                 ("comfort_pct", "temp_rmse_c", "std_temp", "energy_kwh_change_pct", "peak_energy_kwh_change_pct")]
         text.append(f"| {n} | {s} | " + " | ".join(cells) + " |")
     text += ["", "![Comparison](comparison.png)", "", "![Learning curves](learning_curves.png)", "",
              "The learning-curve plot clips its lower axis at −15 to show late training; raw CSVs contain all rewards.", "",
