@@ -48,28 +48,28 @@ def peak_threshold(profile: np.ndarray) -> float:
     return float(tail[int(len(tail) * 0.9)])
 
 
-def make_env(run: Path, n: int, scenario: int, split: str) -> TCLClusterEnv:
+def make_env(run: Path, n: int, scenario: int, split: str, reward_shape: str) -> TCLClusterEnv:
     if scenario == 1:
         return TCLClusterEnv(n, split)
     profile = load_profile(run, n)
-    kwargs = {"power_penalty": 1.0, "peak_threshold": peak_threshold(profile)}
-    if scenario == 3:
+    kwargs = {"power_penalty": 1.0, "peak_threshold": peak_threshold(profile), "reward_shape": reward_shape}
+    if scenario == 3 or scenario == 4:
         kwargs.update(forecaster=Forecaster.load(run / "forecasters" / f"{n}h.npz"), initial_power=profile[:POWER_MEMORY])
     if scenario == 4:
         kwargs.update(whole_forecast=True)
     return TCLClusterEnv(n, split, **kwargs)
 
 
-def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: int = 0) -> str:
+def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: int = 0, reward_shape: str = "legacy") -> str:
     """Train one agent on the 2015 weather; for scenario 1, also record its 2015 power profile."""
     path = agent_path(run, n, scenario)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.with_suffix(".csv").open("w", buffering=1) as curve:  # learning curve: mean reward of each batch
         curve.write("timesteps,mean_reward\n")
-        weights = train_trpo(make_env(run, n, scenario, "train"), timesteps, seed, lambda t, r: curve.write(f"{t},{r:.6f}\n"))
+        weights = train_trpo(make_env(run, n, scenario, "train", reward_shape), timesteps, seed, lambda t, r: curve.write(f"{t},{r:.6f}\n"))
     np.savez(path, **weights)
     if scenario == 1:
-        env = make_env(run, n, 1, "train")
+        env = make_env(run, n, 1, "train", reward_shape)
         trajectory = rollout(env, load_policy(path, seed), env.n_steps, seed)
         profile = pd.DataFrame({"timestamp": trajectory["timestamp"], "power": trajectory["total_power"].round().astype(int)})
         (run / "profiles").mkdir(exist_ok=True)
@@ -87,14 +87,14 @@ def forecast(run: Path, n: int, seed: int = 0) -> str:
     return f"forecaster {path}: {stats['epochs']} epochs, test MAPE {stats['test_mape']:.2f} %"
 
 
-def evaluate(run: Path, n: int, seed: int = 0, steps: int = TEST_STEPS) -> str:
+def evaluate(run: Path, n: int, seed: int = 0, steps: int = TEST_STEPS, reward_shape: str = "legacy") -> str:
     """Run the three agents of the n-house cluster over the 2016 test period and save the trajectories."""
     (run / "results").mkdir(exist_ok=True)
     for scenario in SCENARIOS:
         env = make_env(run, n, scenario, "test")
         policy = None
         try:
-            policy = load_policy(agent_path(run, n, scenario), seed)
+            policy = load_policy(agent_path(run, n, scenario), seed, reward_shape)
         except FileNotFoundError:
             print(f"Stopping evaluation at scenario {scenario} because its agent file was not found.")
             break

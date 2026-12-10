@@ -23,6 +23,9 @@ def metrics(trajectory: dict, threshold: float) -> dict:
     """Quantities of tables I and II for one test run (15-minute steps, powers in W)."""
     power = trajectory["total_power"]
     peak = power >= threshold
+    temperatures = trajectory["temperatures"]
+    error = temperatures - 21.0
+    outside = np.maximum(np.abs(error) - 0.5, 0)
     return {
         "mean_temp": trajectory["temperatures"].mean(),
         "std_temp": trajectory["temperatures"].std(),
@@ -30,6 +33,14 @@ def metrics(trajectory: dict, threshold: float) -> dict:
         "energy_kwh": power.sum() / 4 / 1000,
         "peak_minutes": 15 * peak.sum(),
         "peak_energy_kwh": power[peak].sum() / 4 / 1000,
+        "comfort_pct": 100 * np.mean(np.abs(error) <= 0.5),
+        "temp_rmse_c": np.sqrt(np.mean(error**2)),
+        "outside_degree_hours_per_house": outside.sum() / 4 / temperatures.shape[1],
+        "min_temp_c": temperatures.min(),
+        "max_temp_c": temperatures.max(),
+        "max_power_kw": power.max() / 1000,
+        "p95_power_kw": np.percentile(power, 95) / 1000,
+        "excess_peak_energy_kwh": np.maximum(power - threshold, 0).sum() / 4 / 1000,
     }
 
 
@@ -44,7 +55,7 @@ def collect(run: Path) -> pd.DataFrame:
                 trajectory = np.load(run / "results" / f"trajectory_{n}h_s{scenario}.npz")
             except FileNotFoundError:
                 print(f"Stopping at scenario {scenario} because its trajectory file was not found.")
-                break
+                continue
             rows.append({"houses": n, "scenario": scenario, "peak_threshold_w": threshold, **metrics(trajectory, threshold)})
     paper = pd.read_csv(PAPER_TABLES, comment="#")
     paper["energy_kwh"] /= 10  # undo the factor 10 of the printed table
@@ -65,7 +76,11 @@ def _with_change(df: pd.DataFrame, column: str, fmt: str) -> list[str]:
 
 def tables(df: pd.DataFrame) -> str:
     """Markdown version of tables I and II: this run next to the paper."""
-    out = ["## Table I: temperature in the houses over the test period (°C)", ""]
+    out = ["## Comfort", "", "| houses | scenario | within 20.5–21.5 °C (%) | RMSE (°C) | outside degree-hours / house | min (°C) | max (°C) |",
+           "|---|---|---|---|---|---|---|"]
+    for r in df.itertuples():
+        out.append(f"| {r.houses} | {r.scenario} | {r.comfort_pct:.1f} | {r.temp_rmse_c:.3f} | {r.outside_degree_hours_per_house:.1f} | {r.min_temp_c:.2f} | {r.max_temp_c:.2f} |")
+    out += ["", "## Table I: temperature in the houses over the test period (°C)", ""]
     out += ["| houses | scenario | mean | paper | std | paper |", "|---|---|---|---|---|---|"]
     for r in df.itertuples():
         out.append(f"| {r.houses} | {r.scenario} | {r.mean_temp:.2f} | {r.mean_temp_paper:.2f} | {r.std_temp:.2f} | {r.std_temp_paper:.2f} |")
@@ -90,8 +105,9 @@ def figure3(run: Path, n: int = 4, hours: int = 50):
         except FileNotFoundError as e:
             print(f"Stopping evaluation at scenario {scenario} because it was not found.")
             break
-        steps = slice(0, hours * 4)
-        time = np.arange(hours * 4) / 4
+        count = min(hours * 4, len(trajectory["temperatures"]))
+        steps = slice(0, count)
+        time = np.arange(count) / 4
         ax.axhspan(20.5, 21.5, color="#f0f0f0", lw=0, label="Comfort band" if scenario == 1 else None)
         ax.plot(time, trajectory["outdoor_temperature"][steps], color=OUTDOOR_COLOR, lw=1.5, label="Outdoor")
         for house in range(n):

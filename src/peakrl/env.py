@@ -99,7 +99,8 @@ class TCLClusterEnv(gym.Env):
         initial_power=None,
         params: HouseParams = HouseParams(),
         noise_std: float = 250.0,
-        whole_forecast: bool = False
+        whole_forecast: bool = False,
+        reward_shape: str = "legacy"
     ):
         """
         power_penalty:  weight of the power term of the reward (0: scenario 1, 1: scenarios 2 and 3).
@@ -114,6 +115,7 @@ class TCLClusterEnv(gym.Env):
         self.whole_forecast = whole_forecast
         self.weather, habits = load_weather(split), load_habits()
         self.n_steps = len(self.weather["temperature"])
+        self.reward_mode = reward_shape
 
         # Heterogeneity: the first half of the houses follow habit profile 1, the others profile 2.
         profile = np.array([0 if i < n_houses / 2 else 1 for i in range(n_houses)])
@@ -138,7 +140,10 @@ class TCLClusterEnv(gym.Env):
         self._k_air = dt / air_capacity
         self._k_wall = dt / wall_capacity
 
-        obs_dim = n_houses + 3 + (2 + (HORIZON - 2) * (self.whole_forecast is True)) * (forecaster is not None)
+        # else 2 because max and argmax of forecast
+        forecast_dim = HORIZON if whole_forecast else 2
+        obs_dim = n_houses + 3 + forecast_dim * (forecaster is not None)
+
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (n_houses,), np.float32)
 
@@ -150,10 +155,10 @@ class TCLClusterEnv(gym.Env):
         self.power_memory = self.initial_power.copy()
         obs = np.concatenate([self.room / TEMPERATURE_SCALE, [-1.2 / TEMPERATURE_SCALE, 0, 0]])
         if self.forecaster is not None:
-            obs = np.append(obs, 0)
             if (self.whole_forecast is True):
                 obs = np.concatenate([obs, [0] * HORIZON])
             else:
+                obs = np.append(obs, 0)
                 obs = np.append(obs, 0)
         return obs.astype(np.float32), {}
 
@@ -175,7 +180,7 @@ class TCLClusterEnv(gym.Env):
         if self.forecaster is not None:
             forecast = self.forecaster(self.weather["features"][self.t], self.power_memory)
             if self.whole_forecast:
-                obs = np.concatenate([obs, forecast])
+                obs = np.concatenate([obs, forecast / self.max_power])
             else:
                 forecast_peak_time = np.argmax(forecast)
                 obs = np.append(obs, [(self.peak_threshold - forecast.max()) / self.max_power, forecast_peak_time])
@@ -201,9 +206,12 @@ class TCLClusterEnv(gym.Env):
     def _reward(self, room, setpoints, total_power):
         """Eq. (9)-(10) as implemented in 2019 (the paper has typos, see README)."""
         half_band = self.p.comfort_band / 2
-        gaussian = np.exp(-0.5 * (room - setpoints) ** 2).sum()
-        out_of_band = np.maximum(np.abs(room - setpoints) - half_band, 0).sum()
-        r_temperature = gaussian - 0.1 * out_of_band
+        error = np.abs(room - setpoints)
+        outside = np.maximum(error - half_band, 0)
+        if self.reward_mode == "legacy":
+            r_temperature = np.exp(-0.5 * error**2).sum() - 0.1 * outside.sum()
+        else:
+            r_temperature = (1.0 - 0.2 * error**2 - 4.0 * outside**2).sum()
         peak_factor = 1.0 if total_power >= self.peak_threshold else 0.7
         r_power = -peak_factor * total_power * 5 * 10e-6  # sic: 5e-5, not the 5e-6 of the paper
         return float((r_temperature + self.power_penalty * r_power) / self.n)

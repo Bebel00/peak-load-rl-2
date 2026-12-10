@@ -35,11 +35,12 @@ def main(argv=None):
     parser.add_argument("--test-steps", type=int, default=TEST_STEPS, help="length of the test (15-min steps from 2016-04-01)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="parallel processes")
+    parser.add_argument("--reward", type=str, default="legacy", help="'legacy' or 'quadratic', for the reward shape (see README.md and NewScenarios.md)")
     args = parser.parse_args(argv)
     run, houses = args.run, args.houses
 
     def train(scenarios):
-        _parallel(args.jobs, experiment.train, [(run, n, s, args.timesteps, args.seed) for s in scenarios for n in houses])
+        _parallel(args.jobs, experiment.train, [(run, n, s, args.timesteps, args.seed, args.reward) for s in scenarios for n in houses])
 
     def forecast():
         _parallel(args.jobs, experiment.forecast, [(run, n, args.seed) for n in houses])
@@ -47,14 +48,15 @@ def main(argv=None):
     def evaluate():
         from .report import report
 
-        _parallel(args.jobs, experiment.evaluate, [(run, n, args.seed, args.test_steps) for n in houses])
+        _parallel(args.jobs, experiment.evaluate, [(run, n, args.seed, args.test_steps, args.reward) for n in houses])
         print(report(run))
         print(f"Results written to {run / 'results'}")
 
     if args.command == "reproduce":
         train([1])
         forecast()
-        train([2, 3])
+        # to take in account args passed
+        train([s for s in args.scenarios if s != 1])
         evaluate()
     elif args.command == "train":
         train(args.scenarios)
