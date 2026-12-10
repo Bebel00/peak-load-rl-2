@@ -91,10 +91,10 @@ def evaluate(run: Path, n: int, seed: int = 0, steps: int = TEST_STEPS, reward_s
     """Run the three agents of the n-house cluster over the 2016 test period and save the trajectories."""
     (run / "results").mkdir(exist_ok=True)
     for scenario in SCENARIOS:
-        env = make_env(run, n, scenario, "test")
+        env = make_env(run, n, scenario, "test", reward_shape)
         policy = None
         try:
-            policy = load_policy(agent_path(run, n, scenario), seed, reward_shape)
+            policy = load_policy(agent_path(run, n, scenario), seed)
         except FileNotFoundError:
             print(f"Stopping evaluation at scenario {scenario} because its agent file was not found.")
             break
