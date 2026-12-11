@@ -55,6 +55,40 @@ also be called one by one (`peakrl train|forecast|evaluate`, see `peakrl --help`
 
 Useful options: `--houses 1 2`, `--timesteps 200000`, `--seed 1`, `--jobs 4`.
 
+### Reward shape and return normalisation
+
+`--reward quadratic` uses the revised comfort reward (see `Improvements.md`) in every scenario,
+scenario 1 included. By default TRPO also normalises the returns its value function learns: it
+subtracts a running mean of the rewards (`--center-returns`), divides by a running standard
+deviation of the returns as `VecNormalize` does (`--normalize-returns`), and corrects the value
+network's output layer whenever these move, so its predictions stay in the units of the new
+targets (PopArt). The learning curves keep the raw rewards. This matters for the quadratic reward,
+which goes from about -1000 per step at the start of training to about -1 once trained.
+For a faithful reproduction of the paper, switch it off:
+
+```bash
+uv run peakrl reproduce --no-center-returns --no-normalize-returns
+```
+
+Each training run also writes `training_diagnostics/{n}h_s{k}.csv`, one row per batch of 4096 steps:
+
+| Column | Meaning |
+|---|---|
+| `mean_reward` / `scaled_mean_reward` | mean reward of the batch, raw / after the normalisation |
+| `value_mse` | squared error of the value function on its targets (normalised units) |
+| `value_explained_variance` | share of the target variance explained by the value function (1 = perfect) |
+| `value_std` / `target_std` | spread of the predictions / of the targets |
+| `value_hidden_saturation_pct` | % of the value network's last hidden activations with \|tanh\| > 0.99 |
+| `mean_action_std` | standard deviation of the policy (exploration) |
+| `return_scale`, `reward_centre` | current scale and centre (only when the normalisation is on) |
+
+Scenario 3 observes the forecast peak margin and peak time. The 2019 agents in `reference/` were
+trained without the peak time; `make_env` detects this from the saved agent and gives them the
+original observation, so `evaluate --run reference` still works.
+
+Several seeds: `python scripts/run_seeds.py --run runs/seeds --seeds 0 1 --reward quadratic`
+(it accepts the same normalisation options, and records them in `experiment.json`).
+
 ## Results with the 2019 agents
 
 `reference/` holds the agents, forecasters and profiles produced in 2019, converted to plain

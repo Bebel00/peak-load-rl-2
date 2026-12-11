@@ -6,3 +6,4 @@ __pycache__/
 runs/
 # raw test trajectories (regenerate with `peakrl evaluate`)
 trajectory_*.npz
+.DS_Store

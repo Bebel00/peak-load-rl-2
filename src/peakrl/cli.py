@@ -36,11 +36,16 @@ def main(argv=None):
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1), help="parallel processes")
     parser.add_argument("--reward", type=str, default="legacy", help="'legacy' or 'quadratic', for the reward shape (see README.md and NewScenarios.md)")
+    parser.add_argument("--center-returns", action=argparse.BooleanOptionalAction, default=True,
+                        help="subtract a running mean of the training rewards (default: on)")
+    parser.add_argument("--normalize-returns", action=argparse.BooleanOptionalAction, default=True,
+                        help="divide the training rewards by a running std of the returns (default: on)")
     args = parser.parse_args(argv)
     run, houses = args.run, args.houses
 
     def train(scenarios):
-        _parallel(args.jobs, experiment.train, [(run, n, s, args.timesteps, args.seed, args.reward) for s in scenarios for n in houses])
+        _parallel(args.jobs, experiment.train, [(run, n, s, args.timesteps, args.seed, args.reward, args.center_returns, args.normalize_returns)
+                                                  for s in scenarios for n in houses])
 
     def forecast():
         _parallel(args.jobs, experiment.forecast, [(run, n, args.seed) for n in houses])

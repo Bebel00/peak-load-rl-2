@@ -97,7 +97,7 @@ def test_reference_forecaster_accuracy(n):
 
 
 @pytest.mark.parametrize("n", CLUSTERS)
-@pytest.mark.parametrize("scenario", SCENARIOS)
+@pytest.mark.parametrize("scenario", [s for s in SCENARIOS if agent_path(REFERENCE, 1, s).exists()])  # 2019: 1-3
 def test_reference_agents_hold_temperature(n, scenario):
     """Every 2019 agent keeps the houses around 21 degC over the first (cold) two test days."""
     env = make_env(REFERENCE, n, scenario, "test")

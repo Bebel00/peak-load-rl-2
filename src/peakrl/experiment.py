@@ -14,6 +14,7 @@ be trained first, then the forecaster, then scenarios 2 and 3.
 
 from __future__ import annotations
 
+import csv
 import json
 from pathlib import Path
 
@@ -48,13 +49,26 @@ def peak_threshold(profile: np.ndarray) -> float:
     return float(tail[int(len(tail) * 0.9)])
 
 
-def make_env(run: Path, n: int, scenario: int, split: str, reward_shape: str) -> TCLClusterEnv:
+def _uses_peak_time(run: Path, n: int, scenario: int) -> bool:
+    """Whether the scenario-3 observation includes the forecast peak time.
+
+    True for new agents. An agent saved with one input fewer (the 2019 agents in ``reference/``) was
+    trained on the original observation, peak gap only.
+    """
+    path = agent_path(run, n, scenario)
+    return not (path.exists() and np.load(path)["pi_fc0_w"].shape[0] == n + 4)
+
+
+def make_env(run: Path, n: int, scenario: int, split: str, reward_shape: str = "legacy") -> TCLClusterEnv:
+    """Environment of scenario ``scenario``; every scenario, including 1, uses ``reward_shape``."""
     if scenario == 1:
-        return TCLClusterEnv(n, split)
+        return TCLClusterEnv(n, split, reward_shape=reward_shape)
     profile = load_profile(run, n)
     kwargs = {"power_penalty": 1.0, "peak_threshold": peak_threshold(profile), "reward_shape": reward_shape}
     if scenario == 3 or scenario == 4:
         kwargs.update(forecaster=Forecaster.load(run / "forecasters" / f"{n}h.npz"), initial_power=profile[:POWER_MEMORY])
+    if scenario == 3:
+        kwargs.update(forecast_peak_time=_uses_peak_time(run, n, scenario))
     if scenario == 4:
         kwargs.update(whole_forecast=True)
     if scenario == 5:
@@ -62,13 +76,27 @@ def make_env(run: Path, n: int, scenario: int, split: str, reward_shape: str) ->
     return TCLClusterEnv(n, split, **kwargs)
 
 
-def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: int = 0, reward_shape: str = "legacy") -> str:
-    """Train one agent on the 2015 weather; for scenario 1, also record its 2015 power profile."""
+def train(run: Path, n: int, scenario: int, timesteps: int = 1_000_000, seed: int = 0, reward_shape: str = "legacy",
+          center_returns: bool = True, normalize_returns: bool = True) -> str:
+    """Train one agent on the 2015 weather; for scenario 1, also record its 2015 power profile.
+
+    ``center_returns`` and ``normalize_returns`` control the return normalisation of ``train_trpo``.
+    Besides the learning curve, one row per batch describing the value function is written to
+    ``training_diagnostics/{n}h_s{scenario}.csv``.
+    """
     path = agent_path(run, n, scenario)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.with_suffix(".csv").open("w", buffering=1) as curve:  # learning curve: mean reward of each batch
-        curve.write("timesteps,mean_reward\n")
-        weights = train_trpo(make_env(run, n, scenario, "train", reward_shape), timesteps, seed, lambda t, r: curve.write(f"{t},{r:.6f}\n"))
+    (run / "training_diagnostics").mkdir(exist_ok=True)
+    fields = ["timesteps", "mean_reward", "scaled_mean_reward", "value_mse", "value_explained_variance",
+              "value_std", "target_std", "value_hidden_saturation_pct", "mean_action_std"]
+    fields += ["return_scale"] * normalize_returns + ["reward_centre"] * center_returns
+    with path.with_suffix(".csv").open("w", buffering=1) as curve, \
+         (run / "training_diagnostics" / f"{n}h_s{scenario}.csv").open("w", buffering=1, newline="") as diagnostic:
+        curve.write("timesteps,mean_reward\n")  # learning curve: mean raw reward of each batch
+        writer = csv.DictWriter(diagnostic, fieldnames=fields)
+        writer.writeheader()
+        weights = train_trpo(make_env(run, n, scenario, "train", reward_shape), timesteps, seed, lambda t, r: curve.write(f"{t},{r:.6f}\n"),
+                             center_returns=center_returns, normalize_returns=normalize_returns, diagnostics=writer.writerow)
     np.savez(path, **weights)
     if scenario == 1:
         env = make_env(run, n, 1, "train", reward_shape)

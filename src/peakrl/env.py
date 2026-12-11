@@ -104,7 +104,8 @@ class TCLClusterEnv(gym.Env):
         noise_std: float = 250.0,
         whole_forecast: bool = False,
         reward_shape: str = "legacy",
-        observe_history: bool = False
+        observe_history: bool = False,
+        forecast_peak_time: bool = True,
     ):
         """
         power_penalty:  weight of the power term of the reward (0: scenario 1, 1: scenarios 2 and 3).
@@ -112,6 +113,8 @@ class TCLClusterEnv(gym.Env):
         forecaster:     callable ``(features[5], power_history[POWER_MEMORY]) -> 8 predicted powers``.
         initial_power:  the POWER_MEMORY aggregated powers assumed to precede the first step.
         noise_std:      std (W) of the Gaussian noise on each house's non-HVAC consumption.
+        forecast_peak_time: with a forecaster (scenario 3), also observe when the forecast peak occurs;
+                        False gives the 2019 observation (peak gap only), which the reference agents use.
         """
         self.n, self.p, self.split = n_houses, params, split
         self.power_penalty, self.peak_threshold = power_penalty, peak_threshold
@@ -121,6 +124,7 @@ class TCLClusterEnv(gym.Env):
         self.n_steps = len(self.weather["temperature"])
         self.reward_mode = reward_shape
         self.observe_history = observe_history
+        self.forecast_peak_time = forecast_peak_time
 
         # Heterogeneity: the first half of the houses follow habit profile 1, the others profile 2.
         profile = np.array([0 if i < n_houses / 2 else 1 for i in range(n_houses)])
@@ -146,7 +150,7 @@ class TCLClusterEnv(gym.Env):
         self._k_wall = dt / wall_capacity
 
         # else 2 because max and argmax of forecast
-        forecast_dim = HORIZON if whole_forecast else 2
+        forecast_dim = HORIZON if whole_forecast else 1 + forecast_peak_time
         obs_dim = n_houses + 3 + forecast_dim * (forecaster is not None) + (n_houses) * self.observe_history 
 
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (obs_dim,), np.float32)
@@ -159,14 +163,10 @@ class TCLClusterEnv(gym.Env):
         self.wall = np.full(self.n, self.p.wall_initial_temperature)
         self.power_memory = self.initial_power.copy()
         obs = np.concatenate([self.room / TEMPERATURE_SCALE, [-1.2 / TEMPERATURE_SCALE, 0, 0]])
-        if self.forecaster is not None:
-            if (self.whole_forecast is True):
-                obs = np.concatenate([obs, [0] * HORIZON])
-            else:
-                obs = np.append(obs, 0)
-                obs = np.append(obs, 0)
-        if self.observe_history:
+        if self.observe_history:  # same order as in step: history, then forecast
             obs = np.concatenate([obs, self.room / TEMPERATURE_SCALE])
+        if self.forecaster is not None:
+            obs = np.concatenate([obs, np.zeros(self.observation_space.shape[0] - obs.size)])
         return obs.astype(np.float32), {}
 
     def step(self, action):
@@ -193,8 +193,10 @@ class TCLClusterEnv(gym.Env):
             if self.whole_forecast:
                 obs = np.concatenate([obs, forecast / self.max_power])
             else:
-                forecast_peak_time = np.argmax(forecast)
-                obs = np.append(obs, [(self.peak_threshold - forecast.max()) / self.max_power, forecast_peak_time])
+                features = [(self.peak_threshold - forecast.max()) / self.max_power]
+                if self.forecast_peak_time:
+                    features.append(np.argmax(forecast))
+                obs = np.append(obs, features)
 
         info = {
             "timestamp": self.weather["timestamp"][self.t],

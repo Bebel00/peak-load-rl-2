@@ -104,6 +104,53 @@ def _policy_step(params, pi_params, obs, actions, advantages, max_kl, cg_iters, 
         set_policy(before)
 
 
+def _running_reward_centre(rewards, mean: float | None, momentum: float = 0.9):
+    """Subtract a running mean of the rewards, smoothed across batches.
+
+    Returns the centred rewards, the updated mean and its change since the previous batch (0 for the
+    first batch, whose own mean initialises it).
+    """
+    batch_mean = float(np.mean(rewards, dtype=np.float64))
+    new = batch_mean if mean is None else momentum * mean + (1 - momentum) * batch_mean
+    delta = 0.0 if mean is None else new - mean
+    return (rewards - new).astype(np.float32), new, delta
+
+
+def _running_return_scale(rewards, gamma: float, ret_acc: float, ret_var: float | None, momentum: float = 0.9):
+    """Divide ``rewards`` by a running standard deviation of discounted reward sums.
+
+    As stable-baselines3's ``VecNormalize(norm_reward=True)``: ``ret_acc`` accumulates past rewards
+    (``gamma * ret_acc + r``), whose variance matches that of the returns for a roughly stationary
+    signal; the variance of each batch is smoothed across batches. Returns the scaled rewards and the
+    updated ``(ret_acc, ret_var)``.
+    """
+    disc = np.empty(len(rewards))
+    for t, reward in enumerate(rewards):
+        ret_acc = gamma * ret_acc + float(reward)
+        disc[t] = ret_acc
+    batch_var = float(disc.var())
+    ret_var = batch_var if ret_var is None else momentum * ret_var + (1 - momentum) * batch_var
+    return (rewards / np.sqrt(ret_var + 1e-8)).astype(np.float32), ret_acc, ret_var
+
+
+def _value_diagnostics(params, obs, returns) -> dict[str, float]:
+    """Fit of the value function on the batch's lambda-returns (in the units it learns), and the share of
+    activations of its last hidden layer that are saturated (|tanh| > 0.99)."""
+    with torch.no_grad():
+        hidden_values, layer = obs, 0
+        while f"vf_fc{layer}_w" in params:
+            hidden_values = torch.tanh(hidden_values @ params[f"vf_fc{layer}_w"] + params[f"vf_fc{layer}_b"])
+            layer += 1
+        prediction = (hidden_values @ params["vf_w"] + params["vf_b"])[:, 0]
+        residual = prediction - returns
+        target_var = returns.var(unbiased=False).clamp_min(1e-12)
+        return {"value_mse": float((residual**2).mean()),
+                "value_explained_variance": float(1 - residual.var(unbiased=False) / target_var),
+                "value_std": float(prediction.std(unbiased=False)),
+                "target_std": float(returns.std(unbiased=False)),
+                "value_hidden_saturation_pct": float(100 * (hidden_values.abs() > 0.99).float().mean())}
+
+
 def train_trpo(
     env,
     total_timesteps: int = 1_000_000,
@@ -120,8 +167,22 @@ def train_trpo(
     vf_stepsize: float = 3e-4,
     vf_iters: int = 3,
     vf_batch: int = 128,
+    center_returns: bool = True,
+    normalize_returns: bool = True,
+    diagnostics=None,
 ) -> dict[str, np.ndarray]:
-    """Train on ``env`` and return the network parameters. ``log(timesteps, mean_reward)`` is called per batch."""
+    """Train on ``env`` and return the network parameters. ``log(timesteps, mean_reward)`` is called per batch.
+
+    ``diagnostics(row)``, if given, is called once per batch, after the value function update, with a
+    dict describing the value function (see ``_value_diagnostics``).
+
+    With ``center_returns`` a running mean of the rewards is subtracted, and with ``normalize_returns``
+    the rewards are divided by a running standard deviation of the returns, so that the value
+    function learns returns of mean ~0 and standard deviation ~1 even though the reward scale changes
+    by orders of magnitude during training. When the centre or the scale moves, the value function's
+    output layer is corrected so that its predictions stay in the units of the new targets (PopArt).
+    The logged mean reward is always the raw one.
+    """
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     params = _init(env.observation_space.shape[0], env.action_space.shape[0], hidden)
@@ -133,6 +194,7 @@ def train_trpo(
 
     obs, _ = env.reset(seed=seed)
     timesteps = 0
+    reward_mean, ret_acc, ret_var = None, 0.0, None  # running return normalisation
     while timesteps < total_timesteps:
         # Collect one batch with the current policy.
         observations = np.empty((steps_per_batch + 1, obs.size), np.float32)
@@ -144,6 +206,22 @@ def train_trpo(
             obs, rewards[t], *_ = env.step(np.clip(actions[t], low, high))
         observations[-1] = obs
         timesteps += steps_per_batch
+        raw_mean_reward = float(rewards.mean())
+
+        # Return normalisation: centre, then scale, then keep V's predictions in the new units.
+        shift, old_var = 0.0, ret_var
+        if center_returns:
+            rewards, reward_mean, shift = _running_reward_centre(rewards, reward_mean)
+        if normalize_returns:  # centred first: the running variance is that of the returns actually learned
+            rewards, ret_acc, ret_var = _running_return_scale(rewards, gamma, ret_acc, ret_var)
+        if center_returns:
+            # A scale change multiplies every return by ratio; the new centre then lowers it by
+            # shift * scale / (1 - gamma). Applied before V is evaluated for GAE.
+            scale = 1 / np.sqrt(ret_var + 1e-8) if normalize_returns else 1.0
+            ratio = 1.0 if old_var is None or not normalize_returns else float(np.sqrt((old_var + 1e-8) / (ret_var + 1e-8)))
+            with torch.no_grad():
+                params["vf_w"] *= ratio
+                params["vf_b"].mul_(ratio).sub_(shift * scale / (1 - gamma))
 
         # Generalised advantage estimation, bootstrapped with the value of the last observation.
         all_obs = torch.from_numpy(observations)
@@ -168,6 +246,15 @@ def train_trpo(
                 ((network(torch, params, "vf", all_obs[batch])[:, 0] - returns[batch]) ** 2).mean().backward()
                 vf_optimiser.step()
 
+        if diagnostics:
+            row = {"timesteps": timesteps, "mean_reward": raw_mean_reward, "scaled_mean_reward": float(rewards.mean()),
+                   **_value_diagnostics(params, all_obs[:-1], returns),
+                   "mean_action_std": float(np.exp(weights["pi_logstd"]).mean())}
+            if normalize_returns:
+                row["return_scale"] = float(1 / np.sqrt(ret_var + 1e-8))
+            if center_returns:
+                row["reward_centre"] = float(reward_mean)
+            diagnostics(row)
         if log:
-            log(timesteps, float(rewards.mean()))
+            log(timesteps, raw_mean_reward)
     return {name: value.copy() for name, value in weights.items()}
