@@ -14,7 +14,7 @@ import pandas as pd
 from .experiment import SCENARIOS, load_profile, peak_threshold
 
 PAPER_TABLES = Path(__file__).resolve().parents[2] / "reference" / "paper_tables.csv"
-SCENARIO_NAMES = {1: "Scenario 1 (temperature only)", 2: "Scenario 2 (power penalty)", 3: "Scenario 3 (power penalty + peak forecast)", 4:"Scenario 4 (power penalty + entire forecast)"}
+SCENARIO_NAMES = {1: "Scenario 1 (temperature only)", 2: "Scenario 2 (power penalty)", 3: "Scenario 3 (power penalty + peak forecast)", 4:"Scenario 4 (power penalty + entire forecast)", 5:"Scenario 5 (previous + temperature history)"}
 HOUSE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
 OUTDOOR_COLOR, GRID_COLOR, TEXT_COLOR = "#8a8a8a", "#e6e6e6", "#666666"
 

@@ -26,7 +26,7 @@ from .forecaster import POWER_MEMORY, Forecaster, train_forecaster
 from .trpo import train_trpo
 
 CLUSTERS = (1, 2, 4, 6)
-SCENARIOS = (1, 2, 3, 4)
+SCENARIOS = (1, 2, 3, 4, 5)
 
 
 def agent_path(run: Path, n: int, scenario: int) -> Path:
@@ -57,6 +57,8 @@ def make_env(run: Path, n: int, scenario: int, split: str, reward_shape: str) ->
         kwargs.update(forecaster=Forecaster.load(run / "forecasters" / f"{n}h.npz"), initial_power=profile[:POWER_MEMORY])
     if scenario == 4:
         kwargs.update(whole_forecast=True)
+    if scenario == 5:
+        kwargs.update(observe_history=True)
     return TCLClusterEnv(n, split, **kwargs)
 
 
