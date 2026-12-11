@@ -29,7 +29,10 @@ def test_scenario_3_observation_follows_the_saved_agent(tmp_path):
         (new / path).write_bytes((REFERENCE / path).read_bytes())
     env = make_env(new, 2, 3, "test")
     obs, _ = env.reset()
-    assert env.observation_space.shape == (2 + 5,) and obs.shape == (7,) and env.step(np.zeros(2))[0].shape == (7,)
+    assert env.observation_space.shape == (2 + 5,) and obs.shape == (7,)
+    for _ in range(20):  # the peak time is scaled to [0, 1]
+        peak_time = env.step(np.zeros(2))[0][-1]
+        assert 0 <= peak_time <= 1 and peak_time * 7 == pytest.approx(round(peak_time * 7))
 
 
 def test_normalisation_off_is_the_original_algorithm(monkeypatch):

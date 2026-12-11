@@ -82,7 +82,8 @@ Each training run also writes `training_diagnostics/{n}h_s{k}.csv`, one row per 
 | `mean_action_std` | standard deviation of the policy (exploration) |
 | `return_scale`, `reward_centre` | current scale and centre (only when the normalisation is on) |
 
-Scenario 3 observes the forecast peak margin and peak time. The 2019 agents in `reference/` were
+Scenario 3 observes the forecast peak margin and peak time (position of the peak in the
+2-hour forecast, scaled to 0-1). The 2019 agents in `reference/` were
 trained without the peak time; `make_env` detects this from the saved agent and gives them the
 original observation, so `evaluate --run reference` still works.
 

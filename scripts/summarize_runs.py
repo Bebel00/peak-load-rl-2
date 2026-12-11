@@ -108,7 +108,7 @@ def summarize(root):
             "(rounded up to a 4096-step TRPO batch). Test: April–November 2016.", "",
             f"Temperature reward per house: `{reward}`. "
             "The existing power penalty is unchanged. S1: comfort only; S2: power penalty; "
-            "S3: forecast peak margin and peak time (index 0-7 of the 2-hour forecast); S4: all eight normalized forecast powers. "
+            "S3: forecast peak margin and peak time (index 0-7 of the 2-hour forecast, divided by 7); S4: all eight normalized forecast powers. "
             "All scenarios observe individual indoor temperatures. Forecasts use only available weather and past power.", "",
             "Each seed has its own S1 baseline and peak threshold. Forecaster metadata records whether it was fitted or reused after validation. "
             "Evaluation uses the same policy/noise seed across scenarios. Changes below are paired within seed. "

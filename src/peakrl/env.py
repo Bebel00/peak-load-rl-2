@@ -113,7 +113,8 @@ class TCLClusterEnv(gym.Env):
         forecaster:     callable ``(features[5], power_history[POWER_MEMORY]) -> 8 predicted powers``.
         initial_power:  the POWER_MEMORY aggregated powers assumed to precede the first step.
         noise_std:      std (W) of the Gaussian noise on each house's non-HVAC consumption.
-        forecast_peak_time: with a forecaster (scenario 3), also observe when the forecast peak occurs;
+        forecast_peak_time: with a forecaster (scenario 3), also observe when the forecast peak occurs
+                        (index of the peak in the forecast divided by HORIZON - 1, so between 0 and 1);
                         False gives the 2019 observation (peak gap only), which the reference agents use.
         """
         self.n, self.p, self.split = n_houses, params, split
@@ -195,7 +196,7 @@ class TCLClusterEnv(gym.Env):
             else:
                 features = [(self.peak_threshold - forecast.max()) / self.max_power]
                 if self.forecast_peak_time:
-                    features.append(np.argmax(forecast))
+                    features.append(np.argmax(forecast) / (HORIZON - 1))  # 0 = next step, 1 = end of the forecast
                 obs = np.append(obs, features)
 
         info = {
